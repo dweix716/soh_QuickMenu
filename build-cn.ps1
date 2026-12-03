@@ -12,10 +12,10 @@ $build = Join-Path $WorkDir 'build\x64'
 Run-Native cmake @('-S',$WorkDir,'-B',$build,'-G','Visual Studio 17 2022','-T','v143','-A','x64','-DCMAKE_BUILD_TYPE:STRING=Release')
 Run-Native cmake @('--build',$build,'--config','Release','--target','GenerateSohOtr')
 Run-Native cmake @('--build',$build,'--config','Release')
-$exe = @(Get-ChildItem $WorkDir -Recurse -Filter 'soh.exe' -File | Where-Object {$_.FullName -match '[\\/]Release[\\/]'})
-if ($exe.Count -ne 1) { throw "Expected exactly one Release soh.exe, found $($exe.Count). Inspect $WorkDir manually." }
+$exe = Join-Path $WorkDir 'x64\Release\soh.exe'
+if (-not (Test-Path $exe -PathType Leaf)) { throw "Compiled EXE not found: $exe" }
 $out = Join-Path $PSScriptRoot 'output-cn'; New-Item -ItemType Directory -Path $out -Force | Out-Null
 $dest=Join-Path $out 'soh_QuickMenu.exe'
 if(Test-Path $dest){throw "Output already exists: $dest"}
-Copy-Item $exe[0].FullName $dest
+Copy-Item $exe $dest
 Write-Host "Built: $dest. Test in a copy of your game folder, not the original."
