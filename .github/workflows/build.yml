@@ -1,42 +1,72 @@
 name: Build SoH QuickMenu
-
 on:
   workflow_dispatch:
-
+    inputs:
+      clean:
+        description: 'Skip cache restore and perform a full build'
+        type: boolean
+        default: false
 permissions:
   contents: read
-
+concurrency:
+  group: quickmenu-windows-cn-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   build-cn:
     name: Build Windows x64 CN
     runs-on: windows-2022
     timeout-minutes: 120
-
     steps:
       - name: Checkout QuickMenu
-        uses: actions/checkout@v4
-
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-
-      - name: Check build tools
+      - name: Check tools and fingerprint build environment
+        id: toolchain
         shell: pwsh
         run: |
           git --version
           python --version
           cmake --version
-
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -format json | ConvertFrom-Json
+          if (-not $vs) { throw 'Visual Studio not found' }
+          $msvc = Get-ChildItem "$($vs.installationPath)\VC\Tools\MSVC" -Directory | Select-Object -ExpandProperty Name
+          $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Include" -Directory | Select-Object -ExpandProperty Name
+          $fingerprint = "$env:ImageVersion|$($vs.installationVersion)|$($vs.installationPath)|$msvc|$sdk|$(cmake --version | Select-Object -First 1)|$(python --version)|$env:GITHUB_WORKSPACE"
+          $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($fingerprint))).Substring(0,20)
+          "id=$hash" >> $env:GITHUB_OUTPUT
+          Write-Host $fingerprint
+      - name: Restore incremental build cache
+        if: ${{ !inputs.clean }}
+        id: cache
+        uses: actions/cache/restore@v5
+        with:
+          path: work-cn
+          key: qm-cn-cache2-9749ffb8-${{ steps.toolchain.outputs.id }}-${{ hashFiles('apply.py', 'quickmenu.inc', 'draw.inc', 'r3.inc', 'build-cn.ps1') }}
+          restore-keys: |
+            qm-cn-cache2-9749ffb8-${{ steps.toolchain.outputs.id }}-
       - name: Build QuickMenu
         shell: pwsh
         run: |
-          .\build-cn.ps1
-
+          .\build-cn.ps1 -ReuseCache
       - name: Upload QuickMenu EXE
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
-          name: soh_QuickMenu_CN_Windows_x64
-          path: output-cn/soh_QuickMenu.exe
+          name: soh_QuickMenu_v0.5_CN_Windows_x64
+          path: |
+            output-cn/soh_QuickMenu_v0.5.exe
+            output-cn/BUILD_INFO.txt
           if-no-files-found: error
           retention-days: 7
+      - name: Save incremental build cache
+        if: ${{ success() && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: work-cn
+          key: qm-cn-cache2-9749ffb8-${{ steps.toolchain.outputs.id }}-${{ hashFiles('apply.py', 'quickmenu.inc', 'draw.inc', 'r3.inc', 'build-cn.ps1') }}
