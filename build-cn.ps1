@@ -1,11 +1,20 @@
-param([string]$WorkDir = "$PSScriptRoot\work-cn")
+param([string]$WorkDir = "$PSScriptRoot\work-cn", [switch]$ReuseCache)
 $ErrorActionPreference = 'Stop'
-function Run-Native { param([string]$Command,[string[]]$Arguments) & $Command @Arguments; if ($LASTEXITCODE -ne 0) { throw "$Command failed: $LASTEXITCODE" } }
-$WorkDir = [IO.Path]::GetFullPath($WorkDir)
+$version = 'v0.5'
 $commit = '9749ffb8a31b5cd61f754f3aea564192e52565c6'
-if (Test-Path $WorkDir) { throw 'Choose a new working directory; this script will not overwrite it.' }
-Run-Native git @('clone','https://github.com/wonderfulnx/Shipwright-CN.git',$WorkDir)
-Run-Native git @('-C',$WorkDir,'checkout','--detach',$commit)
+function Run-Native { param([string]$Command,[string[]]$Arguments) & $Command @Arguments; if ($LASTEXITCODE -ne 0) { throw "${Command} failed: $LASTEXITCODE" } }
+$WorkDir = [IO.Path]::GetFullPath($WorkDir)
+Write-Host "QuickMenu $version (animation revision) | upstream $commit | source $env:GITHUB_SHA"
+if (-not (Select-String -LiteralPath "$PSScriptRoot\quickmenu.inc" -Pattern 'QuickMenu v0\.5:' -Quiet)) { throw 'Incorrect QuickMenu source version' }
+if (Test-Path $WorkDir) {
+    if (-not $ReuseCache -or -not (Test-Path "$WorkDir\.git")) { throw 'Existing work directory: use a new directory or explicitly enable cache reuse.' }
+    $head = & git -C $WorkDir rev-parse HEAD
+    if ($LASTEXITCODE -ne 0 -or $head -ne $commit) { throw 'Cached source revision mismatch; rerun with clean build enabled.' }
+    Write-Host 'Reusing cached source and MSBuild intermediates.'
+} else {
+    Run-Native git @('clone','https://github.com/wonderfulnx/Shipwright-CN.git',$WorkDir)
+    Run-Native git @('-C',$WorkDir,'checkout','--detach',$commit)
+}
 Run-Native git @('-C',$WorkDir,'submodule','update','--init','--recursive')
 Run-Native python @("$PSScriptRoot\apply.py",$WorkDir)
 $build = Join-Path $WorkDir 'build\x64'
@@ -15,7 +24,8 @@ Run-Native cmake @('--build',$build,'--config','Release')
 $exe = Join-Path $WorkDir 'x64\Release\soh.exe'
 if (-not (Test-Path $exe -PathType Leaf)) { throw "Compiled EXE not found: $exe" }
 $out = Join-Path $PSScriptRoot 'output-cn'; New-Item -ItemType Directory -Path $out -Force | Out-Null
-$dest=Join-Path $out 'soh_QuickMenu.exe'
-if(Test-Path $dest){throw "Output already exists: $dest"}
-Copy-Item $exe $dest
-Write-Host "Built: $dest. Test in a copy of your game folder, not the original."
+$dest = Join-Path $out "soh_QuickMenu_$version.exe"
+Copy-Item $exe $dest -Force
+$sha = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
+@("QuickMenu=$version", "Revision=staggered-animation", "Upstream=$commit", "Source=$env:GITHUB_SHA", "SHA256=$sha", "File=$(Split-Path $dest -Leaf)") | Set-Content -LiteralPath (Join-Path $out 'BUILD_INFO.txt') -Encoding utf8
+Write-Host "BUILD SUCCESS: $dest (SHA256 $sha)"

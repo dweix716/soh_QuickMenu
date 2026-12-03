@@ -1,7 +1,9 @@
 #ifdef __APPLE__
 #include <SDL_gamecontroller.h>
+#include <SDL_timer.h>
 #else
 #include <SDL2/SDL_gamecontroller.h>
+#include <SDL2/SDL_timer.h>
 #endif
 extern "C" int QuickMenu_R3Down(void) {
     // Use existing SDL handles only; do not open or take ownership of devices.
@@ -11,3 +13,5 @@ extern "C" int QuickMenu_R3Down(void) {
     }
     return 0;
 }
+
+extern "C" uint32_t QuickMenu_NowMs(void) { return SDL_GetTicks(); }

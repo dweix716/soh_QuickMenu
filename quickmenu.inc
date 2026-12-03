@@ -1,6 +1,69 @@
-/* QuickMenu v0.4: direction 0 up, 1 right, 2 down, 3 left. */
+/* QuickMenu v0.5: direction 0 up, 1 right, 2 down, 3 left. */
 extern int QuickMenu_R3Down(void);
 static int qmOpen, qmPreviousR3, qmDir=-1, qmIndex=-1, qmLastDir=-1, qmLastIndex=-1, qmStick=-1, qmRepeat;
+/* Session-local selection, separated by save slot. Identity survives list reordering. */
+static struct { int valid, slot, type, value, atCenter; } qmMemory[3];
+#include <math.h>
+/* Real-time staggered transition. Slots are visible ranks, not inventory indices.
+ * Direction changes do not restart the transition. Reversal starts from the
+ * currently drawn positions; closing retains the world freeze until finished. */
+extern u32 QuickMenu_NowMs(void);
+static int qmVisible, qmAnimCap[4];
+static u32 qmAnimStart;
+static int qmAnimDuration, qmAnimDelay, qmAnimStrength;
+static float qmAnimFrom[4][8], qmAnimValue[4][8], qmCenterFrom, qmCenterValue, qmBlurFrom, qmBlurValue;
+static int QM_AnimSetting(const char* key,int def,int lo,int hi) {
+    int v=CVarGetInteger(key,def);return v<lo?lo:v>hi?hi:v;
+}
+static float QM_Unit(float v){return v<0?0:v>1?1:v;}
+static float QM_Progress(float elapsed,int delay,int duration) {
+    if(elapsed<delay)return 0;
+    return duration<=0?1:QM_Unit((elapsed-delay)/duration);
+}
+static void QM_Animate(void) {
+    int d,j,done=1;float elapsed,p,e,exponent,target=(float)qmOpen;
+    if(!qmVisible)return;
+    elapsed=(float)(u32)(QuickMenu_NowMs()-qmAnimStart);
+    for(d=0;d<4;d++)for(j=0;j<8;j++){
+        int count=qmAnimCap[d],rank=qmOpen?j:count-1-j;
+        if(rank<0)rank=0;
+        p=QM_Progress(elapsed,rank*qmAnimDelay,qmAnimDuration);
+        exponent=1.08f+(qmAnimStrength/100.0f)*2.1f*j/(count>1?count-1:1);
+        if(exponent>3.18f)exponent=3.18f;
+        e=qmOpen?1.0f-powf(1.0f-p,exponent):powf(p,exponent);
+        qmAnimValue[d][j]=QM_Unit(qmAnimFrom[d][j]+(target-qmAnimFrom[d][j])*e);
+        if(j<count && p<1.0f && qmAnimFrom[d][j]!=target)done=0;
+    }
+    p=QM_Progress(elapsed,0,qmAnimDuration/2);
+    qmCenterValue=QM_Unit(qmCenterFrom+(target-qmCenterFrom)*p);
+    if(p<1.0f && qmCenterFrom!=target)done=0;
+    p=QM_Progress(elapsed,0,qmAnimDuration);
+    qmBlurValue=QM_Unit(qmBlurFrom+(target-qmBlurFrom)*p);
+    if(p<1.0f && qmBlurFrom!=target)done=0;
+    if(!qmOpen && done)qmVisible=0;
+}
+static void QM_ClearAnimation(void){
+    int d,j;qmOpen=qmVisible=0;qmCenterValue=qmBlurValue=0;
+    for(d=0;d<4;d++){qmAnimCap[d]=0;for(j=0;j<8;j++)qmAnimValue[d][j]=0;}
+}
+static void QM_Transition(int opening){
+    int d,j;
+    QM_Animate();
+    if(!qmVisible && opening)QM_ClearAnimation();
+    qmOpen=opening;qmVisible=1;qmAnimStart=QuickMenu_NowMs();
+    qmAnimDuration=opening?QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.EnterMs"),260,0,500):QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.ExitMs"),220,0,500);
+    qmAnimDelay=qmAnimDuration?QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.StaggerMs"),85,40,200):0;
+    if(!opening)qmAnimDelay=(qmAnimDelay*65+50)/100;
+    qmAnimStrength=QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.Ease"),65,0,100);
+    for(d=0;d<4;d++)for(j=0;j<8;j++)qmAnimFrom[d][j]=qmAnimValue[d][j];
+    qmCenterFrom=qmCenterValue;qmBlurFrom=qmBlurValue;
+    QM_Animate();
+}
+int QuickMenu_IsVisible(void){return qmVisible;}
+void QuickMenu_SetVisibleCount(int d,int count){if(d>=0 && d<4 && qmOpen)qmAnimCap[d]=count<0?0:count>8?8:count;}
+float QuickMenu_GetAnimation(int d,int rank){return d>=0 && d<4 && rank>=0 && rank<8?qmAnimValue[d][rank]:0;}
+float QuickMenu_GetCenterAnimation(void){return qmCenterValue;}
+
 static int qmCount[4];
 static struct { int item, slot, type, value; } qmEntries[4][32];
 static void QM_Add(int d,int item,int slot,int type,int value) {
@@ -8,7 +71,7 @@ static void QM_Add(int d,int item,int slot,int type,int value) {
     qmEntries[d][n].item=item; qmEntries[d][n].slot=slot; qmEntries[d][n].type=type; qmEntries[d][n].value=value; qmCount[d]++;
 }
 static void QM_Refresh(void) {
-    static const int rightSlots[]={SLOT_STICK,SLOT_SLINGSHOT,SLOT_BOW,SLOT_BOMB,SLOT_HOOKSHOT,SLOT_NUT,SLOT_HAMMER,SLOT_BEAN,SLOT_BOTTLE_1,SLOT_BOTTLE_2,SLOT_BOTTLE_3,SLOT_BOTTLE_4};
+    static const int rightSlots[]={SLOT_STICK,SLOT_SLINGSHOT,SLOT_BOW,SLOT_BOMB,SLOT_HOOKSHOT,SLOT_NUT,SLOT_HAMMER,SLOT_BEAN,SLOT_BOTTLE_1,SLOT_BOTTLE_2,SLOT_BOTTLE_3,SLOT_BOTTLE_4,SLOT_TRADE_ADULT};
     static const int leftSlots[]={SLOT_DINS_FIRE,SLOT_FARORES_WIND,SLOT_NAYRUS_LOVE};
     int t,v,s,item,d,i; for(d=0;d<4;d++)qmCount[d]=0;
     for(t=0;t<4;t++)for(v=1;v<=3;v++) {
@@ -18,6 +81,7 @@ static void QM_Refresh(void) {
     }
     for(i=0;i<ARRAY_COUNT(rightSlots);i++) {
         s=rightSlots[i];item=gSaveContext.inventory.items[s];
+        if(s==SLOT_TRADE_ADULT && (!LINK_IS_ADULT || item<ITEM_POCKET_EGG || item>ITEM_CLAIM_CHECK))continue;
         if(item!=ITEM_NONE && CHECK_AGE_REQ_SLOT(s))QM_Add(1,item,s,-1,0);
     }
     if(gSaveContext.inventory.items[SLOT_TRADE_CHILD]==ITEM_MASK_TRUTH && CHECK_AGE_REQ_SLOT(SLOT_TRADE_CHILD))QM_Add(3,ITEM_MASK_TRUTH,SLOT_TRADE_CHILD,-1,0);
@@ -28,6 +92,27 @@ static void QM_Refresh(void) {
     }
     item=gSaveContext.inventory.items[SLOT_OCARINA];
     if((item==ITEM_OCARINA_FAIRY || item==ITEM_OCARINA_TIME) && CHECK_AGE_REQ_SLOT(SLOT_OCARINA))QM_Add(3,item,SLOT_OCARINA,-1,0);
+}
+static void QM_Remember(void) {
+    int f=gSaveContext.fileNum,d=qmLastDir,n=qmLastIndex;
+    if(f<0 || f>=ARRAY_COUNT(qmMemory) || d<0 || n<0 || n>=qmCount[d])return;
+    qmMemory[f].valid=1;
+    qmMemory[f].slot=qmEntries[d][n].slot;
+    qmMemory[f].type=qmEntries[d][n].type;
+    qmMemory[f].value=qmEntries[d][n].value;
+    qmMemory[f].atCenter=qmDir<0;
+}
+static void QM_Restore(void) {
+    int f=gSaveContext.fileNum,d,n;
+    qmDir=qmIndex=qmLastDir=qmLastIndex=-1;
+    if(f<0 || f>=ARRAY_COUNT(qmMemory) || !qmMemory[f].valid)return;
+    for(d=0;d<4;d++)for(n=0;n<qmCount[d];n++) {
+        if(qmEntries[d][n].slot==qmMemory[f].slot && qmEntries[d][n].type==qmMemory[f].type && qmEntries[d][n].value==qmMemory[f].value) {
+            qmLastDir=d;qmLastIndex=n;
+            if(!qmMemory[f].atCenter){qmDir=d;qmIndex=n;}
+            return;
+        }
+    }
 }
 static void QM_Confirm(PlayState* play,int key) {
     int d=qmLastDir,n=qmLastIndex,item,slot,type,value,i,same;
@@ -70,24 +155,73 @@ static int QM_Tick(PlayState* play) {
     int r3=QuickMenu_R3Down(),edge=r3&&!qmPreviousR3,d=-1,x,y,k,oldDir,oldIndex;
     static const int keys[]={BTN_CLEFT,BTN_CDOWN,BTN_CRIGHT,BTN_DUP,BTN_DDOWN,BTN_DLEFT,BTN_DRIGHT};
     Input* in=&play->state.input[0];Player* p=GET_PLAYER(play);qmPreviousR3=r3;
-    if(!p || gSaveContext.gameMode!=GAMEMODE_NORMAL || play->pauseCtx.state || play->pauseCtx.debugState || play->msgCtx.msgMode!=MSGMODE_NONE || Play_InCsMode(play) || play->transitionTrigger!=TRANS_TRIGGER_OFF || play->transitionMode!=TRANS_MODE_OFF || play->gameOverCtx.state!=GAMEOVER_INACTIVE || (p->stateFlags2 & PLAYER_STATE2_OCARINA_PLAYING) || (p->stateFlags1 & (PLAYER_STATE1_DEAD|PLAYER_STATE1_GETTING_ITEM|PLAYER_STATE1_START_CHANGING_HELD_ITEM))) {qmOpen=0;return 0;}
-    if(edge){if(qmOpen){qmOpen=0;QM_Sound(NA_SE_SY_WIN_CLOSE);return 1;}QM_Refresh();qmOpen=1;QM_Sound(NA_SE_SY_WIN_OPEN);qmDir=qmIndex=qmLastDir=qmLastIndex=qmStick=-1;qmRepeat=0;return 1;}
-    if(!qmOpen)return 0;
-    if(in->press.button & BTN_B){qmOpen=0;QM_Sound(NA_SE_SY_WIN_CLOSE);return 1;}
+    if(!p || gSaveContext.gameMode!=GAMEMODE_NORMAL || play->pauseCtx.state || play->pauseCtx.debugState || play->msgCtx.msgMode!=MSGMODE_NONE || Play_InCsMode(play) || play->transitionTrigger!=TRANS_TRIGGER_OFF || play->transitionMode!=TRANS_MODE_OFF || play->gameOverCtx.state!=GAMEOVER_INACTIVE || (p->stateFlags2 & PLAYER_STATE2_OCARINA_PLAYING) || (p->stateFlags1 & (PLAYER_STATE1_DEAD|PLAYER_STATE1_GETTING_ITEM|PLAYER_STATE1_START_CHANGING_HELD_ITEM))) {QM_ClearAnimation();return 0;}
+    QM_Animate();
+    if(edge){
+        if(qmOpen){QM_Transition(0);QM_Sound(NA_SE_SY_WIN_CLOSE);return 1;}
+        if(!qmVisible){QM_Refresh();QM_Restore();}
+        QM_Transition(1);QM_Sound(NA_SE_SY_WIN_OPEN);qmStick=-1;qmRepeat=0;return 1;
+    }
+    if(!qmOpen)return qmVisible;
+    if(in->press.button & BTN_B){QM_Transition(0);QM_Sound(NA_SE_SY_WIN_CLOSE);return 1;}
     x=in->cur.stick_x;y=in->cur.stick_y;
     if(x>35 || x< -35 || y>35 || y< -35) d=(x<0?-x:x)>(y<0?-y:y)?(x>0?1:3):(y>0?0:2);
-    if(d>=0 && (d!=qmStick || --qmRepeat<=0)){oldDir=qmDir;oldIndex=qmIndex;QM_Move(d);if(oldDir!=qmDir || oldIndex!=qmIndex)QM_Sound(NA_SE_SY_CURSOR);qmRepeat=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.Repeat"),5);if(qmRepeat<2)qmRepeat=2;if(qmRepeat>12)qmRepeat=12;}
+    if(d>=0 && (d!=qmStick || --qmRepeat<=0)){oldDir=qmDir;oldIndex=qmIndex;QM_Move(d);if(oldDir!=qmDir || oldIndex!=qmIndex){QM_Remember();QM_Sound(NA_SE_SY_CURSOR);}qmRepeat=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.Repeat"),5);if(qmRepeat<2)qmRepeat=2;if(qmRepeat>12)qmRepeat=12;}
     qmStick=d;
     if(in->press.button & BTN_A)QM_Confirm(play,-1);
     for(k=0;k<(CVarGetInteger(CVAR_ENHANCEMENT("DpadEquips"),0)?7:3);k++)if(in->press.button & keys[k]){QM_Confirm(play,k);break;}
     return 1;
 }
-int QuickMenu_GetCount(int d){return qmOpen?qmCount[d]:0;}
+int QuickMenu_GetCount(int d){return qmVisible && d>=0 && d<4?qmCount[d]:0;}
 int QuickMenu_IsOpen(void){return qmOpen;}
 int QuickMenu_GetItem(int d,int n){return d>=0 && d<4 && n>=0 && n<qmCount[d]?qmEntries[d][n].item:-1;}
 int QuickMenu_GetSlot(int d,int n){return d>=0 && d<4 && n>=0 && n<qmCount[d]?qmEntries[d][n].slot:-1;}
+int QuickMenu_IsEquipped(int d,int n){
+    int t;
+    if(d<0 || d>=4 || n<0 || n>=qmCount[d])return 0;
+    t=qmEntries[d][n].type;
+    return t>=0 && CUR_EQUIP_VALUE(t)==qmEntries[d][n].value;
+}
+int QuickMenu_IsCenterEquipped(void){return QuickMenu_IsEquipped(qmLastDir,qmLastIndex);}
 int QuickMenu_GetCenterSlot(void){return QuickMenu_GetSlot(qmLastDir,qmLastIndex);}
 int QuickMenu_GetDir(void){return qmDir;}
 int QuickMenu_GetIndex(void){return qmIndex;}
 int QuickMenu_GetCenter(void){return QuickMenu_GetItem(qmLastDir,qmLastIndex);}
-void QuickMenu_Reset(void){qmOpen=0;qmPreviousR3=QuickMenu_R3Down();}
+void QuickMenu_Reset(void){QM_ClearAnimation();qmPreviousR3=QuickMenu_R3Down();}
+
+/* Nine-tap spatial blur. Copy the scene once, before HUD/menu drawing. */
+static void QM_BlurScene(PlayState* play) {
+    int strength=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.Blur"),2);
+    int w=OTRGetGameRenderWidth(),h=OTRGetGameRenderHeight(),r,i,dx,dy;
+    static const int ox[]={0,-1,1,0,0,-1,1,-1,1};
+    static const int oy[]={0,0,0,-1,1,-1,-1,1,1};
+    Gfx* gfx;
+    QM_Animate();
+    if(!qmVisible || qmBlurValue<=0 || strength<=0 || w<32 || h<32 || gReusableFrameBuffer<0)return;
+    if(strength>4)strength=4;
+    r=(int)((strength*h+120)/240*qmBlurValue);if(r<1)r=1;
+    if(r>w/8)r=w/8;if(r>h/8)r=h/8;
+    OPEN_DISPS(play->state.gfxCtx);
+    gfx=OVERLAY_DISP;
+    FB_CopyToFramebuffer(&gfx,0,gReusableFrameBuffer,false,NULL);
+    gDPPipeSync(gfx++);
+    gDPSetOtherMode(gfx++, G_AD_DISABLE | G_CD_DISABLE | G_CK_NONE | G_TC_FILT | G_TF_BILERP | G_TT_NONE | G_TL_TILE | G_TD_CLAMP | G_TP_NONE | G_CYC_1CYCLE | G_PM_NPRIMITIVE,
+                    G_AC_NONE | G_ZS_PRIM | G_RM_CLD_SURF | G_RM_CLD_SURF2);
+    gSPClearGeometryMode(gfx++,G_CULL_BOTH | G_FOG | G_LIGHTING | G_TEXTURE_GEN | G_TEXTURE_GEN_LINEAR);
+    gDPSetCombineLERP(gfx++, TEXEL0,0,ENVIRONMENT,0,0,0,0,ENVIRONMENT,TEXEL0,0,ENVIRONMENT,0,0,0,0,ENVIRONMENT);
+    gDPSetScissor(gfx++,G_SC_NON_INTERLACE,0,0,SCREEN_WIDTH,SCREEN_HEIGHT);
+    gDPSetTextureImageFB(gfx++,0,0,0,gReusableFrameBuffer);
+    for(i=0;i<9;i++) {
+        dx=ox[i]*r;dy=oy[i]*r;
+        gDPPipeSync(gfx++);
+        gDPSetEnvColor(gfx++,255,255,255,i==0?255:(int)(255.0f*qmBlurValue/(i+1)));
+        gDPImageRectangle(gfx++,OTRGetRectDimensionFromLeftEdge(0)*4,0,r+dx,r+dy,
+            OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH)*4,SCREEN_HEIGHT*4,w-r+dx,h-r+dy,
+            G_TX_RENDERTILE,w,h);
+    }
+    gDPPipeSync(gfx++);
+    gDPSetEnvColor(gfx++,255,255,255,255);
+    OVERLAY_DISP=gfx;
+    CLOSE_DISPS(play->state.gfxCtx);
+    Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+}
