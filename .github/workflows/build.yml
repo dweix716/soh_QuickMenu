@@ -1,0 +1,42 @@
+name: Build SoH QuickMenu
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-cn:
+    name: Build Windows x64 CN
+    runs-on: windows-2022
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout QuickMenu
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check build tools
+        shell: pwsh
+        run: |
+          git --version
+          python --version
+          cmake --version
+
+      - name: Build QuickMenu
+        shell: pwsh
+        run: |
+          .\build-cn.ps1
+
+      - name: Upload QuickMenu EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: soh_QuickMenu_CN_Windows_x64
+          path: output-cn/soh_QuickMenu.exe
+          if-no-files-found: error
+          retention-days: 7
