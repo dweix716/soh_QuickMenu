@@ -57,9 +57,9 @@ jobs:
       - name: Upload QuickMenu EXE
         uses: actions/upload-artifact@v6
         with:
-          name: soh_QuickMenu_v0.5_CN_Windows_x64
+          name: soh_QuickMenu_v0.5.1_CN_Windows_x64
           path: |
-            output-cn/soh_QuickMenu_v0.5.exe
+            output-cn/soh_QuickMenu_v0.5.1.exe
             output-cn/BUILD_INFO.txt
           if-no-files-found: error
           retention-days: 7
