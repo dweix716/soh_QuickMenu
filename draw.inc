@@ -115,20 +115,46 @@ static void QM_DrawIcon(PlayState* play,int item,int slot,float px,float py,int 
     if(equipped)QM_DrawEquipped(play,x,y,size,fade,equipPulse);
     Matrix_Pop();FrameInterpolation_RecordCloseChild();
 }
+/* Fixed axial activity slot: 7px arrow + 1.4px fringe + 4px travel.
+ * The slot never scales with icons. Protect the largest selection frame
+ * (7.35px beyond the icon) and feedback overlays with 7.5px clearance.
+ * Capacity is independent of scroll position: test every possible hidden
+ * end combination for a candidate count before accepting that count. */
+#define QM_ARROW_SLOT 12.5f
+#define QM_ICON_MARGIN 7.5f
+static float QM_ArmFirst(int size,int center,int gap,int offset,int inner){
+    float g=(float)gap,required=2.0f*QM_ICON_MARGIN+QM_ARROW_SLOT+offset;
+    if(inner && g<required)g=required;
+    return (center+size)*0.5f+g;
+}
+static float QM_ArmExtent(int size,int center,int gap,int offset,int count,int inner,int outer){
+    return QM_ArmFirst(size,center,gap,offset,inner)+(count-1)*(size+gap)
+        +size*0.5f+QM_ICON_MARGIN+(outer?QM_ARROW_SLOT+offset:0.0f);
+}
+static float QM_WorstExtent(int size,int center,int gap,int offset,int count,int total){
+    int hidden=total-count;
+    float a=QM_ArmExtent(size,center,gap,offset,count,hidden>0,hidden>1);
+    float b=QM_ArmExtent(size,center,gap,offset,count,0,hidden>0);
+    return a>b?a:b;
+}
+static int QM_ArmCapacity(float space,int size,int center,int gap,int offset,int limit,int total){
+    int count=total<limit?total:limit;
+    while(count>0 && QM_WorstExtent(size,center,gap,offset,count,total)>space)count--;
+    return count;
+}
 /* Each arm has two independent overflow indicators. The translation is
  * recorded under a stable ID for SoH render interpolation. Arrow body and
  * outline remain fully opaque; only the antialias fringe blends. */
-static void QM_DrawOverflow(PlayState* play,int d,int inward,float cx,float cy,int size,float clearance){
+static void QM_DrawOverflow(PlayState* play,int d,int inward,float cx,float cy,int size,int offset){
     static const int dx[]={0,1,0,-1},dy[]={-1,0,1,0};
     int sign=inward?-1:1,ax=dx[d]*sign,ay=dy[d]*sign,i,k;
     const float w=7.0f;
-    float offset=QM_CFG("ArrowOffset",2,0,8);
     float phase=(QuickMenu_NowMs()%1200u)/1200.0f;
     float pulse=0.5f-0.5f*cosf(phase*6.2831853f),shift=(pulse-0.5f)*4.0f;
     const int alpha=255;
     /* Leave room for the outline and +/-2 pixel motion. Offset is the
      * minimum gap from the icon or its selection frame. */
-    float distance=size*0.5f+clearance+w*0.5f+offset+2.7f;
+    float distance=size*0.5f+QM_ICON_MARGIN+offset+QM_ARROW_SLOT*0.5f;
     Vtx* v=Graph_Alloc(play->state.gfxCtx,12*sizeof(Vtx));
     /* Concave single arrow: tip, upper wing, notch, lower wing.
      * Three outlines with transparent fringe, dark gold border and two facets. */
@@ -153,54 +179,72 @@ static void QM_DrawOverflow(PlayState* play,int d,int inward,float cx,float cy,i
 }
 static void QuickMenu_Draw(PlayState* play){
     int d,j,n,start,cap,space,selected=QuickMenu_GetIndex(),dir=QuickMenu_GetDir();
-    int size=QM_CFG("IconSize",24,16,36),center=QM_CFG("CenterSize",32,20,48),gap=QM_CFG("Gap",8,4,20),step=size+gap,first=(center+size+1)/2+gap;
+    int size=QM_CFG("IconSize",24,16,36),center=QM_CFG("CenterSize",32,20,48),gap=QM_CFG("Gap",8,4,20),step=size+gap;
+    int offset=QM_CFG("ArrowOffset",2,0,8);
     int left=OTRGetRectDimensionFromLeftEdge(0)+4,right=OTRGetRectDimensionFromRightEdge(320)-4;
     int cx=QM_CFG("X",160,80,240),cy=QM_CFG("Y",120,80,160),limit=QM_CFG("Count",5,3,8),alpha=QM_CFG("Alpha",180,60,255);
     if(!QuickMenu_IsVisible())return;
-    /* Conservative center clamp leaves room for at least one full icon per direction. */
-    if(cx<left+first+(size+1)/2+7)cx=left+first+(size+1)/2+7;
-    if(cx>right-first-(size+1)/2-7)cx=right-first-(size+1)/2-7;
-    if(cy<4+first+(size+1)/2+7)cy=4+first+(size+1)/2+7;
-    if(cy>236-first-(size+1)/2-7)cy=236-first-(size+1)/2-7;
+    /* Clamp center only from settings and inventory, never selection.
+     * Reserve enough space for at least one icon and all possible arrows.
+     * At maximum settings the effective offset may be limited to fit. */
+    {
+        float need[4];
+        /* Extremely large icons and maximum offset may not fit even one
+         * item plus both fixed slots in 240 HUD units. Saturate the gap
+         * (not icon/arrow sizes) only as needed to keep both sides usable. */
+        for(;;){
+            for(d=0;d<4;d++){
+                n=QuickMenu_GetCount(d);
+                need[d]=n>0?QM_WorstExtent(size,center,gap,offset,1,n):center*0.5f+QM_ICON_MARGIN;
+            }
+            if(offset<=0 || (ceilf(left+need[3])<=floorf(right-need[1]) &&
+                             ceilf(4+need[0])<=floorf(236-need[2])))break;
+            offset--;
+        }
+        if(cx<left+need[3])cx=(int)ceilf(left+need[3]);
+        if(cx>right-need[1])cx=(int)floorf(right-need[1]);
+        if(cy<4+need[0])cy=(int)ceilf(4+need[0]);
+        if(cy>236-need[2])cy=(int)floorf(236-need[2]);
+    }
     func_8008A994(&play->interfaceCtx);
     Gfx_SetupDL_39Overlay(play->state.gfxCtx);
     for(d=0;d<4;d++){
+        float first,edge;int inner,outer,allArrived=1;
         n=QuickMenu_GetCount(d);space=d==0?cy-4:d==1?right-cx:d==2?236-cy:cx-left;
-        cap=space<first+(size+1)/2+7?0:1+(space-first-(size+1)/2-7)/step;
-        if(cap>limit)cap=limit;
-        if(cap>n)cap=n;QuickMenu_SetVisibleCount(d,cap);if(cap<=0)continue;
+        cap=QM_ArmCapacity(space,size,center,gap,offset,limit,n);
+        QuickMenu_SetVisibleCount(d,cap);if(cap<=0)continue;
         start=dir==d && selected>=cap?selected-cap+1:0;
+        inner=start>0;outer=start+cap<n;
+        first=QM_ArmFirst(size,center,gap,offset,inner);
+        edge=space-size*0.5f-QM_ICON_MARGIN-(outer?QM_ARROW_SLOT+offset:0.0f);
         for(j=0;j<cap;j++){
-            int target=first+j*step,edge,fade;float off,x,y;
+            int fade;float target=first+j*step,off,x,y;
             float v=QuickMenu_GetAnimation(d,j);
 
             /* Start just inside the safe screen edge: full icon and overlays
              * always fit. Nearest slot travels furthest; fade in from zero. */
-            edge=space-(size+1)/2-7;
+            if(v<1.0f)allArrived=0;
             off=target+(edge-target)*(1.0f-v);
             x=cx+(d==1?off:d==3?-off:0);y=cy+(d==2?off:d==0?-off:0);
-            if(x-(size+1)/2-4<left || x+(size+1)/2+4>right || y-(size+1)/2-4<4 || y+(size+1)/2+7>236)continue;
+            if(x-size*0.5f-QM_ICON_MARGIN<left || x+size*0.5f+QM_ICON_MARGIN>right || y-size*0.5f-QM_ICON_MARGIN<4 || y+size*0.5f+QM_ICON_MARGIN>236)continue;
             fade=(int)(255.0f*(v*3.0f<1.0f?v*3.0f:1.0f));
             QM_DrawIcon(play,QuickMenu_GetItem(d,start+j),QuickMenu_GetSlot(d,start+j),x,y,size,dir==d && selected==start+j?255:alpha,dir==d && selected==start+j,QuickMenu_IsEquipped(d,start+j),fade,d*8+j,QuickMenu_GetEquipFeedback(d,start+j));
         }
-        /* Outer and inner hidden ranges are independent, including when
-         * both exist in the same arm. Anchor at the visible end slots. */
-        for(j=0;j<2;j++){
+        /* Draw only active slots, anchored to the actual end icon. Both
+         * may be present. Wait for the arm to settle so no moving icon
+         * passes through a live arrow slot during entry/exit. */
+        if(allArrived && QuickMenu_IsOpen())for(j=0;j<2;j++){
             int rank=j?0:cap-1;
-            int hidden=j?start>0:start+cap<n;
-            float v=QuickMenu_GetAnimation(d,rank);
-            float off=first+rank*step+(space-(size+1)/2-7-first-rank*step)*(1.0f-v);
+            int hidden=j?inner:outer;
+            float off=first+rank*step;
             float x=cx+(d==1?off:d==3?-off:0),y=cy+(d==2?off:d==0?-off:0);
-            /* Do not fade the arrow in/out or draw it over moving icons.
-             * It appears when its visible endpoint has arrived. */
-            if(hidden && v>=1.0f){
-                float clearance=(!j || (dir==d && selected==start+rank))?7.5f:0.0f;
-                QM_DrawOverflow(play,d,j,x,y,size,clearance);
-            }
+            if(hidden)QM_DrawOverflow(play,d,j,x,y,size,offset);
         }
     }
     QM_DrawIcon(play,QuickMenu_GetCenter(),QuickMenu_GetCenterSlot(),cx,cy,center,255,dir<0,QuickMenu_IsCenterEquipped(),(int)(255.0f*QuickMenu_GetCenterAnimation()),32,QuickMenu_GetCenterEquipFeedback());
     QuickMenu_LayoutComplete();
     Gfx_SetupDL_39Overlay(play->state.gfxCtx);
 }
+#undef QM_ARROW_SLOT
+#undef QM_ICON_MARGIN
 #undef QM_CFG
