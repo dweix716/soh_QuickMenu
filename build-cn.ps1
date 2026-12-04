@@ -1,11 +1,11 @@
 param([string]$WorkDir = "$PSScriptRoot\work-cn", [switch]$ReuseCache)
 $ErrorActionPreference = 'Stop'
-$version = 'v0.5.1'
+$version = 'v0.6.1'
 $commit = '9749ffb8a31b5cd61f754f3aea564192e52565c6'
 function Run-Native { param([string]$Command,[string[]]$Arguments) & $Command @Arguments; if ($LASTEXITCODE -ne 0) { throw "${Command} failed: $LASTEXITCODE" } }
 $WorkDir = [IO.Path]::GetFullPath($WorkDir)
 Write-Host "QuickMenu $version (interpolated geometry) | upstream $commit | source $env:GITHUB_SHA"
-if (-not (Select-String -LiteralPath "$PSScriptRoot\quickmenu.inc" -Pattern 'QuickMenu v0\.5\.1:' -Quiet)) { throw 'Incorrect QuickMenu source version' }
+if (-not (Select-String -LiteralPath "$PSScriptRoot\quickmenu.inc" -Pattern 'QuickMenu v0\.6:' -Quiet)) { throw 'Incorrect QuickMenu source version' }
 if (Test-Path $WorkDir) {
     if (-not $ReuseCache -or -not (Test-Path "$WorkDir\.git")) { throw 'Existing work directory: use a new directory or explicitly enable cache reuse.' }
     $head = & git -C $WorkDir rev-parse HEAD
@@ -27,5 +27,5 @@ $out = Join-Path $PSScriptRoot 'output-cn'; New-Item -ItemType Directory -Path $
 $dest = Join-Path $out "soh_QuickMenu_$version.exe"
 Copy-Item $exe $dest -Force
 $sha = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
-@("QuickMenu=$version", "Revision=interpolated-geometry-input-lock", "Upstream=$commit", "Source=$env:GITHUB_SHA", "SHA256=$sha", "File=$(Split-Path $dest -Leaf)") | Set-Content -LiteralPath (Join-Path $out 'BUILD_INFO.txt') -Encoding utf8
+@("QuickMenu=$version", "Revision=overflow-arrows-half-entry-unlock", "Upstream=$commit", "Source=$env:GITHUB_SHA", "SHA256=$sha", "File=$(Split-Path $dest -Leaf)") | Set-Content -LiteralPath (Join-Path $out 'BUILD_INFO.txt') -Encoding utf8
 Write-Host "BUILD SUCCESS: $dest (SHA256 $sha)"

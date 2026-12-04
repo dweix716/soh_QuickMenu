@@ -1,5 +1,6 @@
 extern int QuickMenu_GetItem(int d,int n),QuickMenu_GetCount(int d),QuickMenu_IsOpen(void),QuickMenu_GetDir(void),QuickMenu_GetIndex(void),QuickMenu_GetCenter(void),QuickMenu_GetSlot(int d,int n),QuickMenu_GetCenterSlot(void);
 extern int QuickMenu_IsVisible(void);
+extern u32 QuickMenu_NowMs(void);
 extern void QuickMenu_SetVisibleCount(int d,int count);
 extern float QuickMenu_GetAnimation(int d,int rank),QuickMenu_GetCenterAnimation(void);
 extern int QuickMenu_IsEquipped(int d,int n),QuickMenu_IsCenterEquipped(void);
@@ -110,6 +111,41 @@ static void QM_DrawIcon(PlayState* play,int item,int slot,float px,float py,int 
     if(equipped)QM_DrawEquipped(play,x,y,size,fade);
     Matrix_Pop();FrameInterpolation_RecordCloseChild();
 }
+/* Each arm has two independent overflow indicators. The translation is
+ * recorded under a stable ID for SoH render interpolation. Fade is sampled
+ * at the native update rate, like the icon alpha in V0.5.1. */
+static void QM_DrawOverflow(PlayState* play,int d,int inward,float cx,float cy,int size,int fade){
+    static const int dx[]={0,1,0,-1},dy[]={-1,0,1,0};
+    int sign=inward?-1:1,ax=dx[d]*sign,ay=dy[d]*sign,i,j;
+    int opacity=QM_CFG("ArrowOpacity",80,0,100);
+    float w=QM_CFG("ArrowSize",7,4,12),offset=QM_CFG("ArrowOffset",3,0,8);
+    float phase=(QuickMenu_NowMs()%1000u)/1000.0f;
+    /* Continuous outward motion, reset while transparent. */
+    float shift=(phase-0.5f)*4.0f;
+    float pulse=1.0f-(phase<0.5f?1.0f-2.0f*phase:2.0f*phase-1.0f);
+    int alpha=(int)(fade*opacity*0.01f*pulse);
+    float cross=size*0.5f+w*0.5f+offset;
+    Vtx* v=Graph_Alloc(play->state.gfxCtx,12*sizeof(Vtx));
+    static const float u[]={0.5f,-0.5f,-0.5f},t[]={0,-0.5f,0.5f};
+    if(d==1 || d==3)cy+=inward?cross:-cross;else cx+=inward?cross:-cross;
+    cx+=ax*shift;cy+=ay*shift;
+    /* Two small arrowheads, with a directional brightness gradient. */
+    for(i=0;i<2;i++)for(j=0;j<3;j++){
+        float along=u[j]*w+(i?0.42f:-0.42f)*w,across=t[j]*w;
+        QM_Vertex(v+i*3+j,ax*along-ay*across,ay*along+ax*across,0,0,255,224,142,i?alpha:alpha*65/100);
+        QM_Vertex(v+6+i*3+j,ax*along*1.10f-ay*across*1.20f,ay*along*1.10f+ax*across*1.20f,0,0,35,27,12,alpha*55/100);
+    }
+    FrameInterpolation_RecordOpenChild("QuickMenuOverflow",d*2+inward);
+    Matrix_Push();Matrix_Translate(cx-160.0f,120.0f-cy,0.0f,MTXMODE_NEW);
+    Matrix_Scale(1.0f/16.0f,1.0f/16.0f,1.0f,MTXMODE_APPLY);
+    OPEN_DISPS(play->state.gfxCtx);
+    gSPMatrix(OVERLAY_DISP++,MATRIX_NEWMTX(play->state.gfxCtx),G_MTX_MODELVIEW|G_MTX_LOAD);
+    OVERLAY_DISP=QM_ShapeMode(OVERLAY_DISP);gSPVertex(OVERLAY_DISP++,v,12,0);
+    gSP1Triangle(OVERLAY_DISP++,6,7,8,0);gSP1Triangle(OVERLAY_DISP++,9,10,11,0);
+    gSP1Triangle(OVERLAY_DISP++,0,1,2,0);gSP1Triangle(OVERLAY_DISP++,3,4,5,0);
+    CLOSE_DISPS(play->state.gfxCtx);
+    Matrix_Pop();FrameInterpolation_RecordCloseChild();
+}
 static void QuickMenu_Draw(PlayState* play){
     int d,j,n,start,cap,space,selected=QuickMenu_GetIndex(),dir=QuickMenu_GetDir();
     int size=QM_CFG("IconSize",24,16,36),center=QM_CFG("CenterSize",32,20,48),gap=QM_CFG("Gap",8,4,20),step=size+gap,first=(center+size+1)/2+gap;
@@ -140,6 +176,16 @@ static void QuickMenu_Draw(PlayState* play){
             if(x-(size+1)/2-4<left || x+(size+1)/2+4>right || y-(size+1)/2-4<4 || y+(size+1)/2+7>236)continue;
             fade=(int)(255.0f*(v*3.0f<1.0f?v*3.0f:1.0f));
             QM_DrawIcon(play,QuickMenu_GetItem(d,start+j),QuickMenu_GetSlot(d,start+j),x,y,size,dir==d && selected==start+j?255:alpha,dir==d && selected==start+j,QuickMenu_IsEquipped(d,start+j),fade,d*8+j);
+        }
+        /* Outer and inner hidden ranges are independent, including when
+         * both exist in the same arm. Anchor at the visible end slots. */
+        for(j=0;j<2;j++){
+            int rank=j?0:cap-1;
+            int hidden=j?start>0:start+cap<n;
+            float v=QuickMenu_GetAnimation(d,rank);
+            float off=first+rank*step+(space-(size+1)/2-7-first-rank*step)*(1.0f-v);
+            float x=cx+(d==1?off:d==3?-off:0),y=cy+(d==2?off:d==0?-off:0);
+            if(hidden && v>0.0f)QM_DrawOverflow(play,d,j,x,y,size,(int)(255.0f*v));
         }
     }
     QM_DrawIcon(play,QuickMenu_GetCenter(),QuickMenu_GetCenterSlot(),cx,cy,center,255,dir<0,QuickMenu_IsCenterEquipped(),(int)(255.0f*QuickMenu_GetCenterAnimation()),32);

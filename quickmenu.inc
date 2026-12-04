@@ -1,6 +1,8 @@
-/* QuickMenu v0.5.1: direction 0 up, 1 right, 2 down, 3 left. */
+/* QuickMenu v0.6.1: direction 0 up, 1 right, 2 down, 3 left. */
 extern int QuickMenu_R3Down(void);
-static int qmOpen, qmPreviousR3, qmDir=-1, qmIndex=-1, qmLastDir=-1, qmLastIndex=-1, qmStick=-1, qmRepeat;
+static int qmOpen, qmPreviousR3, qmDir=-1, qmIndex=-1, qmLastDir=-1, qmLastIndex=-1, qmStick=-1;
+static u32 qmRepeatDue;
+static int qmRepeatInterval;
 /* Session-local selection, separated by save slot. Identity survives list reordering. */
 static struct { int valid, slot, type, value, atCenter; } qmMemory[3];
 #include <math.h>
@@ -8,7 +10,7 @@ static struct { int valid, slot, type, value, atCenter; } qmMemory[3];
  * Direction changes do not restart the transition. Reversal starts from the
  * currently drawn positions; closing retains the world freeze until finished. */
 extern u32 QuickMenu_NowMs(void);
-static int qmVisible, qmAnimCap[4], qmLayoutKnown, qmReady, qmPresentedReady, qmNeutralRequired;
+static int qmVisible, qmAnimCap[4], qmLayoutKnown, qmReady;
 static u32 qmAnimStart;
 static int qmAnimDuration, qmAnimDelay, qmAnimStrength;
 static float qmAnimFrom[4][8], qmAnimValue[4][8], qmCenterFrom, qmCenterValue, qmBlurFrom, qmBlurValue;
@@ -21,11 +23,12 @@ static float QM_Progress(float elapsed,int delay,int duration) {
     return duration<=0?1:QM_Unit((elapsed-delay)/duration);
 }
 static void QM_Animate(void) {
-    int d,j,done=1;float elapsed,p,e,exponent,target=(float)qmOpen;
+    int d,j,done=1,maxCount=0;float elapsed,p,e,exponent,target=(float)qmOpen;
     if(!qmVisible)return;
     elapsed=(float)(u32)(QuickMenu_NowMs()-qmAnimStart);
     for(d=0;d<4;d++)for(j=0;j<8;j++){
         int count=qmAnimCap[d],rank=qmOpen?j:count-1-j;
+        if(count>maxCount)maxCount=count;
         if(rank<0)rank=0;
         p=QM_Progress(elapsed,rank*qmAnimDelay,qmAnimDuration);
         exponent=1.08f+(qmAnimStrength/100.0f)*2.1f*j/(count>1?count-1:1);
@@ -40,18 +43,18 @@ static void QM_Animate(void) {
     p=QM_Progress(elapsed,0,qmAnimDuration);
     qmBlurValue=QM_Unit(qmBlurFrom+(target-qmBlurFrom)*p);
     if(p<1.0f && qmBlurFrom!=target)done=0;
-    qmReady=qmOpen && done && qmLayoutKnown;
+    qmReady=qmOpen && qmLayoutKnown && elapsed*2.0f >= qmAnimDuration+(maxCount>0?maxCount-1:0)*qmAnimDelay;
     if(!qmOpen && done)qmVisible=0;
 }
 static void QM_ClearAnimation(void){
-    int d,j;qmOpen=qmVisible=qmLayoutKnown=qmReady=qmPresentedReady=qmNeutralRequired=0;qmCenterValue=qmBlurValue=0;
+    int d,j;qmOpen=qmVisible=qmLayoutKnown=qmReady=0;qmCenterValue=qmBlurValue=0;
     for(d=0;d<4;d++){qmAnimCap[d]=0;for(j=0;j<8;j++)qmAnimValue[d][j]=0;}
 }
 static void QM_Transition(int opening){
     int d,j;
     QM_Animate();
     if(!qmVisible && opening)QM_ClearAnimation();
-    qmOpen=opening;qmVisible=1;qmReady=qmPresentedReady=0;qmNeutralRequired=1;qmAnimStart=QuickMenu_NowMs();
+    qmOpen=opening;qmVisible=1;qmReady=0;qmAnimStart=QuickMenu_NowMs();
     qmAnimDuration=opening?QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.EnterMs"),260,0,500):QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.ExitMs"),220,0,500);
     qmAnimDelay=qmAnimDuration?QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.StaggerMs"),85,40,200):0;
     if(!opening)qmAnimDelay=(qmAnimDelay*65+50)/100;
@@ -62,12 +65,7 @@ static void QM_Transition(int opening){
 }
 int QuickMenu_IsVisible(void){return qmVisible;}
 void QuickMenu_SetVisibleCount(int d,int count){if(d>=0 && d<4 && qmOpen)qmAnimCap[d]=count<0?0:count>8?8:count;}
-void QuickMenu_LayoutComplete(void){
-    int d,j;qmLayoutKnown=1;qmPresentedReady=0;
-    if(!qmOpen || qmCenterValue<1.0f || qmBlurValue<1.0f)return;
-    for(d=0;d<4;d++)for(j=0;j<qmAnimCap[d];j++)if(qmAnimValue[d][j]<1.0f)return;
-    qmPresentedReady=1;
-}
+void QuickMenu_LayoutComplete(void){qmLayoutKnown=1;}
 float QuickMenu_GetAnimation(int d,int rank){return d>=0 && d<4 && rank>=0 && rank<8?qmAnimValue[d][rank]:0;}
 float QuickMenu_GetCenterAnimation(void){return qmCenterValue;}
 
@@ -158,6 +156,23 @@ static void QM_Move(int d) {
     else {if(!qmCount[d])return;qmDir=d;qmIndex=0;}
     qmLastDir=qmDir;qmLastIndex=qmIndex;
 }
+/* Deadline-based repeat: keep fractional logic-tick remainder, never burst. */
+static int QM_RepeatMove(int d, u32 now, int interval) {
+    int move=0;
+    if(interval<50)interval=50;
+    if(interval>500)interval=500;
+    interval=((interval+2)/5)*5;
+    if(d<0){qmStick=-1;qmRepeatInterval=0;return 0;}
+    if(d!=qmStick){qmRepeatDue=now+(u32)interval;move=1;}
+    else if(interval!=qmRepeatInterval){qmRepeatDue=now+(u32)interval;}
+    else if((u32)(now-qmRepeatDue)<0x80000000u){
+        u32 late=now-qmRepeatDue;
+        qmRepeatDue+=(late/(u32)interval+1u)*(u32)interval;
+        move=1;
+    }
+    qmStick=d;qmRepeatInterval=interval;
+    return move;
+}
 static int QM_Tick(PlayState* play) {
     int r3=QuickMenu_R3Down(),edge=r3&&!qmPreviousR3,d=-1,x,y,k,oldDir,oldIndex;
     static const int keys[]={BTN_CLEFT,BTN_CDOWN,BTN_CRIGHT,BTN_DUP,BTN_DDOWN,BTN_DLEFT,BTN_DRIGHT};
@@ -167,20 +182,17 @@ static int QM_Tick(PlayState* play) {
     if(edge){
         if(qmOpen){QM_Transition(0);QM_Sound(NA_SE_SY_WIN_CLOSE);return 1;}
         if(!qmVisible){QM_Refresh();QM_Restore();}
-        QM_Transition(1);QM_Sound(NA_SE_SY_WIN_OPEN);qmStick=-1;qmRepeat=0;return 1;
+        QM_Transition(1);QM_Sound(NA_SE_SY_WIN_OPEN);qmStick=-1;qmRepeatDue=0;qmRepeatInterval=0;return 1;
     }
     if(!qmOpen)return qmVisible;
     if(in->press.button & BTN_B){QM_Transition(0);QM_Sound(NA_SE_SY_WIN_CLOSE);return 1;}
-    if(!qmReady || !qmPresentedReady){qmStick=-1;qmRepeat=0;return 1;}
+    if(!qmReady){qmStick=-1;qmRepeatDue=0;qmRepeatInterval=0;return 1;}
     x=in->cur.stick_x;y=in->cur.stick_y;
-    /* Do not turn a held stick from the opening animation into a selection. */
-    if(qmNeutralRequired){
-        if(x>35 || x< -35 || y>35 || y< -35){x=y=0;}
-        else qmNeutralRequired=0;
-    }
     if(x>35 || x< -35 || y>35 || y< -35) d=(x<0?-x:x)>(y<0?-y:y)?(x>0?1:3):(y>0?0:2);
-    if(d>=0 && (d!=qmStick || --qmRepeat<=0)){oldDir=qmDir;oldIndex=qmIndex;QM_Move(d);if(oldDir!=qmDir || oldIndex!=qmIndex){QM_Remember();QM_Sound(NA_SE_SY_CURSOR);}qmRepeat=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.Repeat"),5);if(qmRepeat<2)qmRepeat=2;if(qmRepeat>12)qmRepeat=12;}
-    qmStick=d;
+    if(QM_RepeatMove(d,QuickMenu_NowMs(),CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.RepeatMs"),125))){
+        oldDir=qmDir;oldIndex=qmIndex;QM_Move(d);
+        if(oldDir!=qmDir || oldIndex!=qmIndex){QM_Remember();QM_Sound(NA_SE_SY_CURSOR);}
+    }
     if(in->press.button & BTN_A)QM_Confirm(play,-1);
     for(k=0;k<(CVarGetInteger(CVAR_ENHANCEMENT("DpadEquips"),0)?7:3);k++)if(in->press.button & keys[k]){QM_Confirm(play,k);break;}
     return 1;
