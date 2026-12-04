@@ -145,13 +145,13 @@ static void QM_Restore(void) {
     }
 }
 static void QM_Confirm(PlayState* play,int key) {
-    int d=qmLastDir,n=qmLastIndex,item,slot,type,value,i,same,previous;
+    int d=qmLastDir,n=qmLastIndex,item,slot,type,value,i,same;
     if(d<0 || n<0 || n>=qmCount[d])return;
     item=qmEntries[d][n].item;slot=qmEntries[d][n].slot;type=qmEntries[d][n].type;value=qmEntries[d][n].value;
     if(type>=0) {
         if(key!=-1)return;
-        previous=CUR_EQUIP_VALUE(type);
-        if(type==EQUIP_TYPE_BOOTS && CUR_EQUIP_VALUE(type)==value)value=EQUIP_VALUE_BOOTS_KOKIRI;
+        /* All equipment, including boots, is explicitly selected. Re-selecting
+         * the current equipment confirms it rather than toggling it off. */
         Inventory_ChangeEquipment(type,value);
         if(type==EQUIP_TYPE_SWORD) {
             if(item==ITEM_SWORD_BGS && !gSaveContext.bgsFlag && CHECK_OWNED_EQUIP_ALT(EQUIP_TYPE_SWORD,EQUIP_INV_SWORD_BROKENGIANTKNIFE))item=ITEM_SWORD_KNIFE;
@@ -160,7 +160,7 @@ static void QM_Confirm(PlayState* play,int key) {
             Interface_LoadItemIcon1(play,0);
         }
         Player_SetEquipmentData(play,GET_PLAYER(play));
-        if(type<4 && value>=1 && value<=3 && previous!=CUR_EQUIP_VALUE(type) && CUR_EQUIP_VALUE(type)==value){
+        if(type<4 && value>=1 && value<=3 && CUR_EQUIP_VALUE(type)==value){
             qmEquipPulse[type][value]=QuickMenu_NowMs();qmEquipPulseValid[type][value]=1;
         }
     } else {

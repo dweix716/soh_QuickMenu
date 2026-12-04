@@ -152,7 +152,7 @@ static void QM_DrawOverflow(PlayState* play,int d,int inward,float cx,float cy,i
     Matrix_Pop();FrameInterpolation_RecordCloseChild();
 }
 static void QuickMenu_Draw(PlayState* play){
-    int d,j,n,start,cap,space,armFirst,edgeReserve,selected=QuickMenu_GetIndex(),dir=QuickMenu_GetDir();
+    int d,j,n,start,cap,space,selected=QuickMenu_GetIndex(),dir=QuickMenu_GetDir();
     int size=QM_CFG("IconSize",24,16,36),center=QM_CFG("CenterSize",32,20,48),gap=QM_CFG("Gap",8,4,20),step=size+gap,first=(center+size+1)/2+gap;
     int left=OTRGetRectDimensionFromLeftEdge(0)+4,right=OTRGetRectDimensionFromRightEdge(320)-4;
     int cx=QM_CFG("X",160,80,240),cy=QM_CFG("Y",120,80,160),limit=QM_CFG("Count",5,3,8),alpha=QM_CFG("Alpha",180,60,255);
@@ -166,32 +166,17 @@ static void QuickMenu_Draw(PlayState* play){
     Gfx_SetupDL_39Overlay(play->state.gfxCtx);
     for(d=0;d<4;d++){
         n=QuickMenu_GetCount(d);space=d==0?cy-4:d==1?right-cx:d==2?236-cy:cx-left;
-        armFirst=first;edgeReserve=7;
         cap=space<first+(size+1)/2+7?0:1+(space-first-(size+1)/2-7)/step;
         if(cap>limit)cap=limit;
-        /* Reserve axial arrow space only for arms that can overflow. Keep
-         * the same window size while scrolling, and never drop the last slot
-         * solely to reserve space for the arrows. */
-        if(n>cap && cap>0){
-            int arrowGap=QM_CFG("ArrowOffset",2,0,8),requiredGap=13+arrowGap;
-            int newFirst=first+(gap<requiredGap?requiredGap-gap:0);
-            int newReserve=21+arrowGap;
-            int newCap=space<newFirst+(size+1)/2+newReserve?0:1+(space-newFirst-(size+1)/2-newReserve)/step;
-            if(newCap==1 && n>1 && gap<requiredGap+8){
-                int singleFirst=first+requiredGap+8-gap;
-                if(space>=singleFirst+(size+1)/2+newReserve)newFirst=singleFirst;
-            }
-            if(newCap>0){armFirst=newFirst;edgeReserve=newReserve;cap=newCap<limit?newCap:limit;}
-        }
         if(cap>n)cap=n;QuickMenu_SetVisibleCount(d,cap);if(cap<=0)continue;
         start=dir==d && selected>=cap?selected-cap+1:0;
         for(j=0;j<cap;j++){
-            int target=armFirst+j*step,edge,fade;float off,x,y;
+            int target=first+j*step,edge,fade;float off,x,y;
             float v=QuickMenu_GetAnimation(d,j);
 
             /* Start just inside the safe screen edge: full icon and overlays
              * always fit. Nearest slot travels furthest; fade in from zero. */
-            edge=space-(size+1)/2-edgeReserve;
+            edge=space-(size+1)/2-7;
             off=target+(edge-target)*(1.0f-v);
             x=cx+(d==1?off:d==3?-off:0);y=cy+(d==2?off:d==0?-off:0);
             if(x-(size+1)/2-4<left || x+(size+1)/2+4>right || y-(size+1)/2-4<4 || y+(size+1)/2+7>236)continue;
@@ -204,7 +189,7 @@ static void QuickMenu_Draw(PlayState* play){
             int rank=j?0:cap-1;
             int hidden=j?start>0:start+cap<n;
             float v=QuickMenu_GetAnimation(d,rank);
-            float off=armFirst+rank*step+(space-(size+1)/2-edgeReserve-armFirst-rank*step)*(1.0f-v);
+            float off=first+rank*step+(space-(size+1)/2-7-first-rank*step)*(1.0f-v);
             float x=cx+(d==1?off:d==3?-off:0),y=cy+(d==2?off:d==0?-off:0);
             /* Do not fade the arrow in/out or draw it over moving icons.
              * It appears when its visible endpoint has arrived. */
