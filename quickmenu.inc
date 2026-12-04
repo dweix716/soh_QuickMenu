@@ -1,4 +1,4 @@
-/* QuickMenu v0.6.1: direction 0 up, 1 right, 2 down, 3 left. */
+/* QuickMenu v0.6.2: direction 0 up, 1 right, 2 down, 3 left. */
 extern int QuickMenu_R3Down(void);
 static int qmOpen, qmPreviousR3, qmDir=-1, qmIndex=-1, qmLastDir=-1, qmLastIndex=-1, qmStick=-1;
 static u32 qmRepeatDue;
@@ -71,6 +71,31 @@ float QuickMenu_GetCenterAnimation(void){return qmCenterValue;}
 
 static int qmCount[4];
 static struct { int item, slot, type, value; } qmEntries[4][32];
+/* Feedback is keyed by equipment identity or inventory slot, never screen rank. */
+static u32 qmEquipPulse[4][4],qmBindPulse[32];
+static unsigned char qmEquipPulseValid[4][4],qmBindPulseValid[32];
+static void QM_ClearFeedback(void){
+    memset(qmEquipPulseValid,0,sizeof(qmEquipPulseValid));
+    memset(qmBindPulseValid,0,sizeof(qmBindPulseValid));
+}
+static float QM_Feedback(u32 start,int valid){
+    u32 elapsed=QuickMenu_NowMs()-start;float t;
+    if(!valid || elapsed>=250u)return 0.0f;
+    t=elapsed/250.0f;
+    return t<0.3f?t/0.3f:1.0f-(t-0.3f)/0.7f;
+}
+float QuickMenu_GetEquipFeedback(int d,int n){
+    int t,v;
+    if(d<0 || d>=4 || n<0 || n>=qmCount[d])return 0;
+    t=qmEntries[d][n].type;v=qmEntries[d][n].value;
+    if(t<0 || t>=4 || v<1 || v>3)return 0;
+    return QM_Feedback(qmEquipPulse[t][v],qmEquipPulseValid[t][v]);
+}
+float QuickMenu_GetCenterEquipFeedback(void){return QuickMenu_GetEquipFeedback(qmLastDir,qmLastIndex);}
+float QuickMenu_GetBindFeedback(int slot){
+    if(slot<0 || slot>=32)return 0;
+    return QM_Feedback(qmBindPulse[slot],qmBindPulseValid[slot]);
+}
 static void QM_Add(int d,int item,int slot,int type,int value) {
     int n=qmCount[d]; if(n>=32)return;
     qmEntries[d][n].item=item; qmEntries[d][n].slot=slot; qmEntries[d][n].type=type; qmEntries[d][n].value=value; qmCount[d]++;
@@ -120,11 +145,12 @@ static void QM_Restore(void) {
     }
 }
 static void QM_Confirm(PlayState* play,int key) {
-    int d=qmLastDir,n=qmLastIndex,item,slot,type,value,i,same;
+    int d=qmLastDir,n=qmLastIndex,item,slot,type,value,i,same,previous;
     if(d<0 || n<0 || n>=qmCount[d])return;
     item=qmEntries[d][n].item;slot=qmEntries[d][n].slot;type=qmEntries[d][n].type;value=qmEntries[d][n].value;
     if(type>=0) {
         if(key!=-1)return;
+        previous=CUR_EQUIP_VALUE(type);
         if(type==EQUIP_TYPE_BOOTS && CUR_EQUIP_VALUE(type)==value)value=EQUIP_VALUE_BOOTS_KOKIRI;
         Inventory_ChangeEquipment(type,value);
         if(type==EQUIP_TYPE_SWORD) {
@@ -134,6 +160,9 @@ static void QM_Confirm(PlayState* play,int key) {
             Interface_LoadItemIcon1(play,0);
         }
         Player_SetEquipmentData(play,GET_PLAYER(play));
+        if(type<4 && value>=1 && value<=3 && previous!=CUR_EQUIP_VALUE(type) && CUR_EQUIP_VALUE(type)==value){
+            qmEquipPulse[type][value]=QuickMenu_NowMs();qmEquipPulseValid[type][value]=1;
+        }
     } else {
         if(key<0 || key>=ARRAY_COUNT(gSaveContext.equips.cButtonSlots))return;
         same=gSaveContext.equips.buttonItems[key+1]!=ITEM_NONE && gSaveContext.equips.cButtonSlots[key]==slot;
@@ -142,7 +171,10 @@ static void QM_Confirm(PlayState* play,int key) {
                 gSaveContext.equips.buttonItems[i+1]=ITEM_NONE;gSaveContext.equips.cButtonSlots[i]=SLOT_NONE;
             }
         }
-        if(!same){gSaveContext.equips.buttonItems[key+1]=item;gSaveContext.equips.cButtonSlots[key]=slot;Interface_LoadItemIcon1(play,key+1);}
+        if(slot>=0 && slot<32)qmBindPulseValid[slot]=0;
+        if(!same){gSaveContext.equips.buttonItems[key+1]=item;gSaveContext.equips.cButtonSlots[key]=slot;Interface_LoadItemIcon1(play,key+1);
+            if(slot>=0 && slot<32){qmBindPulse[slot]=QuickMenu_NowMs();qmBindPulseValid[slot]=1;}
+        }
     }
     Audio_PlaySoundGeneral(NA_SE_SY_DECIDE,&gSfxDefaultPos,4,&gSfxDefaultFreqAndVolScale,&gSfxDefaultFreqAndVolScale,&gSfxDefaultReverb);
 }
@@ -181,7 +213,7 @@ static int QM_Tick(PlayState* play) {
     QM_Animate();
     if(edge){
         if(qmOpen){QM_Transition(0);QM_Sound(NA_SE_SY_WIN_CLOSE);return 1;}
-        if(!qmVisible){QM_Refresh();QM_Restore();}
+        if(!qmVisible){QM_ClearFeedback();QM_Refresh();QM_Restore();}
         QM_Transition(1);QM_Sound(NA_SE_SY_WIN_OPEN);qmStick=-1;qmRepeatDue=0;qmRepeatInterval=0;return 1;
     }
     if(!qmOpen)return qmVisible;
@@ -212,7 +244,7 @@ int QuickMenu_GetCenterSlot(void){return QuickMenu_GetSlot(qmLastDir,qmLastIndex
 int QuickMenu_GetDir(void){return qmDir;}
 int QuickMenu_GetIndex(void){return qmIndex;}
 int QuickMenu_GetCenter(void){return QuickMenu_GetItem(qmLastDir,qmLastIndex);}
-void QuickMenu_Reset(void){QM_ClearAnimation();qmPreviousR3=QuickMenu_R3Down();}
+void QuickMenu_Reset(void){QM_ClearFeedback();QM_ClearAnimation();qmPreviousR3=QuickMenu_R3Down();}
 
 /* Nine-tap spatial blur. Copy the scene once, before HUD/menu drawing. */
 static void QM_BlurScene(PlayState* play) {
