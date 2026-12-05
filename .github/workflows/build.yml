@@ -54,12 +54,28 @@ jobs:
         shell: pwsh
         run: |
           .\build-cn.ps1 -ReuseCache
+      - name: Verify QuickMenu build output
+        id: artifact
+        shell: pwsh
+        run: |
+          $info = ConvertFrom-StringData -StringData (Get-Content -Raw -LiteralPath 'output-cn/BUILD_INFO.txt')
+          $version = $info.QuickMenu
+          if ($version -notmatch '^v[0-9]+(\.[0-9]+)+$') { throw 'Invalid build version' }
+          $name = "soh_QuickMenu_$version.exe"
+          if ($info.File -ne $name -or $info.Source -ne $env:GITHUB_SHA) { throw 'Build metadata mismatch' }
+          $exe = Join-Path 'output-cn' $name
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Missing executable: $exe" }
+          if ((Get-Item -LiteralPath $exe).Length -lt 1MB) { throw 'Executable is unexpectedly small' }
+          if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $info.SHA256) { throw 'Executable checksum mismatch' }
+          "name=soh_QuickMenu_${version}_CN_Windows_x64" >> $env:GITHUB_OUTPUT
+          "exe=output-cn/$name" >> $env:GITHUB_OUTPUT
+          Get-Item -LiteralPath $exe | Select-Object Name, Length
       - name: Upload QuickMenu EXE
         uses: actions/upload-artifact@v6
         with:
-          name: soh_QuickMenu_v0.7_CN_Windows_x64
+          name: ${{ steps.artifact.outputs.name }}
           path: |
-            output-cn/soh_QuickMenu_v0.7.exe
+            ${{ steps.artifact.outputs.exe }}
             output-cn/BUILD_INFO.txt
           if-no-files-found: error
           retention-days: 7
