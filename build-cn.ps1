@@ -27,5 +27,5 @@ $out = Join-Path $PSScriptRoot 'output-cn'; New-Item -ItemType Directory -Path $
 $dest = Join-Path $out "soh_QuickMenu_$version.exe"
 Copy-Item $exe $dest -Force
 $sha = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
-@("QuickMenu=$version", "Revision=fixed-capacity-anchored-arrow-slots", "Upstream=$commit", "Source=$env:GITHUB_SHA", "SHA256=$sha", "File=$(Split-Path $dest -Leaf)") | Set-Content -LiteralPath (Join-Path $out 'BUILD_INFO.txt') -Encoding utf8
+@("QuickMenu=$version", "Revision=primary-item-layout-adaptive-arrows", "Upstream=$commit", "Source=$env:GITHUB_SHA", "SHA256=$sha", "File=$(Split-Path $dest -Leaf)") | Set-Content -LiteralPath (Join-Path $out 'BUILD_INFO.txt') -Encoding utf8
 Write-Host "BUILD SUCCESS: $dest (SHA256 $sha)"
