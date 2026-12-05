@@ -115,13 +115,14 @@ static void QM_DrawIcon(PlayState* play,int item,int slot,float px,float py,int 
     if(equipped)QM_DrawEquipped(play,x,y,size,fade,equipPulse);
     Matrix_Pop();FrameInterpolation_RecordCloseChild();
 }
-/* Fixed axial activity slot: 7px arrow + 1.4px fringe + 4px travel.
- * The slot never scales with icons. Protect the largest selection frame
- * (7.35px beyond the icon) and feedback overlays with 7.5px clearance.
+/* Fixed axial activity slot, tightened to free capacity: the arrow body
+ * remains 7px wide, but its travel range and reserved slot are smaller.
+ * The slot never scales with icons. A reduced clearance still protects the
+ * largest selection frame while allowing more visible icons per arm.
  * Capacity is independent of scroll position: test every possible hidden
  * end combination for a candidate count before accepting that count. */
-#define QM_ARROW_SLOT 12.5f
-#define QM_ICON_MARGIN 7.5f
+#define QM_ARROW_SLOT 9.0f
+#define QM_ICON_MARGIN 5.0f
 static float QM_ArmFirst(int size,int center,int gap,int offset,int inner){
     float g=(float)gap,required=2.0f*QM_ICON_MARGIN+QM_ARROW_SLOT+offset;
     if(inner && g<required)g=required;
@@ -150,9 +151,9 @@ static void QM_DrawOverflow(PlayState* play,int d,int inward,float cx,float cy,i
     int sign=inward?-1:1,ax=dx[d]*sign,ay=dy[d]*sign,i,k;
     const float w=7.0f;
     float phase=(QuickMenu_NowMs()%1200u)/1200.0f;
-    float pulse=0.5f-0.5f*cosf(phase*6.2831853f),shift=(pulse-0.5f)*4.0f;
+    float pulse=0.5f-0.5f*cosf(phase*6.2831853f),shift=(pulse-0.5f)*2.0f;
     const int alpha=255;
-    /* Leave room for the outline and +/-2 pixel motion. Offset is the
+    /* Leave room for the outline and a tighter +/-1 pixel motion. Offset is the
      * minimum gap from the icon or its selection frame. */
     float distance=size*0.5f+QM_ICON_MARGIN+offset+QM_ARROW_SLOT*0.5f;
     Vtx* v=Graph_Alloc(play->state.gfxCtx,12*sizeof(Vtx));
