@@ -1,4 +1,4 @@
-/* QuickMenu v0.6.2: direction 0 up, 1 right, 2 down, 3 left. */
+/* QuickMenu v0.7: direction 0 up, 1 right, 2 down, 3 left. */
 extern int QuickMenu_R3Down(void);
 static int qmOpen, qmPreviousR3, qmDir=-1, qmIndex=-1, qmLastDir=-1, qmLastIndex=-1, qmStick=-1;
 static u32 qmRepeatDue;
@@ -43,7 +43,7 @@ static void QM_Animate(void) {
     p=QM_Progress(elapsed,0,qmAnimDuration);
     qmBlurValue=QM_Unit(qmBlurFrom+(target-qmBlurFrom)*p);
     if(p<1.0f && qmBlurFrom!=target)done=0;
-    qmReady=qmOpen && qmLayoutKnown && elapsed*2.0f >= qmAnimDuration+(maxCount>0?maxCount-1:0)*qmAnimDelay;
+    qmReady=qmOpen && (qmReady || (qmLayoutKnown && elapsed*2.0f >= qmAnimDuration+(maxCount>0?maxCount-1:0)*qmAnimDelay));
     if(!qmOpen && done)qmVisible=0;
 }
 static void QM_ClearAnimation(void){
@@ -144,6 +144,85 @@ static void QM_Restore(void) {
         }
     }
 }
+/* V0.7 axes: negative side is reversed, positive side retains inventory order.
+ * Input changes the logical selection immediately; visual scrolling is separate. */
+static int qmScrollMode,qmWrapMode,qmAxis;
+static int qmAxisTarget[2];
+static float qmAxisFrom[2];
+static u32 qmAxisStart[2];
+static int qmAxisDuration[2];
+static struct { int valid,slot,type,value; } qmAxisMemory[3][2];
+static int QM_AxisNegative(int a){return a==0?3:0;}
+static int QM_AxisPositive(int a){return a==0?1:2;}
+int QuickMenu_AxisCount(int a){return qmCount[QM_AxisNegative(a)]+qmCount[QM_AxisPositive(a)];}
+static int QM_AxisMod(int k,int count){int r=k%count;return r<0?r+count:r;}
+int QuickMenu_AxisEntry(int a,int k,int* d,int* n){
+    int count=QuickMenu_AxisCount(a),neg=QM_AxisNegative(a),split=qmCount[neg];
+    if(count<=0)return 0;
+    if(qmWrapMode)k=QM_AxisMod(k,count);
+    if(k<0 || k>=count)return 0;
+    if(k<split){*d=neg;*n=split-1-k;}else{*d=QM_AxisPositive(a);*n=k-split;}
+    return 1;
+}
+static int QM_AxisIndex(int d,int n){return d==0 || d==3?qmCount[d]-1-n:qmCount[(d+2)%4]+n;}
+int QuickMenu_ScrollMode(void){return qmScrollMode;}
+int QuickMenu_WrapMode(void){return qmWrapMode;}
+int QuickMenu_ActiveAxis(void){return qmAxis;}
+int QuickMenu_AxisTarget(int a){return qmAxisTarget[a];}
+float QuickMenu_AxisPosition(int a){
+    float t=qmAxisDuration[a]<=0?1.0f:QM_Unit((float)(u32)(QuickMenu_NowMs()-qmAxisStart[a])/qmAxisDuration[a]);
+    float inv=1.0f-t;
+    return qmAxisFrom[a]+(qmAxisTarget[a]-qmAxisFrom[a])*(1.0f-inv*inv*inv);
+}
+static void QM_AxisSelect(void){
+    int d,n;
+    if(QuickMenu_AxisEntry(qmAxis,qmAxisTarget[qmAxis],&d,&n)){
+        qmDir=qmLastDir=d;qmIndex=qmLastIndex=n;
+    }else qmDir=qmIndex=qmLastDir=qmLastIndex=-1;
+}
+static void QM_AxisRemember(int a){
+    int f=gSaveContext.fileNum,d,n;
+    if(f<0 || f>=3 || !QuickMenu_AxisEntry(a,qmAxisTarget[a],&d,&n))return;
+    qmAxisMemory[f][a].valid=1;
+    qmAxisMemory[f][a].slot=qmEntries[d][n].slot;
+    qmAxisMemory[f][a].type=qmEntries[d][n].type;
+    qmAxisMemory[f][a].value=qmEntries[d][n].value;
+}
+static void QM_AxisInit(void){
+    int a,k,d,n,f=gSaveContext.fileNum;
+    qmAxis=qmLastDir>=0?(qmLastDir%2?0:1):0;
+    for(a=0;a<2;a++){
+        int count=QuickMenu_AxisCount(a),split=qmCount[QM_AxisNegative(a)];
+        qmAxisTarget[a]=split<count?split:(count>0?count-1:0);
+        if(f>=0 && f<3 && qmAxisMemory[f][a].valid)for(k=0;k<count;k++){
+            if(QuickMenu_AxisEntry(a,k,&d,&n) && qmEntries[d][n].slot==qmAxisMemory[f][a].slot &&
+                qmEntries[d][n].type==qmAxisMemory[f][a].type && qmEntries[d][n].value==qmAxisMemory[f][a].value){qmAxisTarget[a]=k;break;}
+        }
+        if(a==qmAxis && qmLastDir>=0)qmAxisTarget[a]=QM_AxisIndex(qmLastDir,qmLastIndex);
+        qmAxisFrom[a]=(float)qmAxisTarget[a];qmAxisDuration[a]=0;
+    }
+    if(!QuickMenu_AxisCount(qmAxis))qmAxis=1-qmAxis;
+    QM_AxisSelect();
+}
+static void QM_AxisMove(int d){
+    int a=d%2?0:1,delta=d==1 || d==2?1:-1,count=QuickMenu_AxisCount(a),next;
+    float current;
+    if(!count)return;
+    current=QuickMenu_AxisPosition(a);
+    /* Rebase the unwrapped coordinate periodically, preserving the animation. */
+    if(qmWrapMode && (qmAxisTarget[a]>count*4 || qmAxisTarget[a]<-count*4)){
+        int normalized=QM_AxisMod(qmAxisTarget[a],count);
+        current+=(float)(normalized-qmAxisTarget[a]);qmAxisTarget[a]=normalized;
+    }
+    next=qmAxisTarget[a]+delta;
+    if(!qmWrapMode){if(next<0)next=0;if(next>=count)next=count-1;}
+    if(count==1)next=qmAxisTarget[a];
+    if(next!=qmAxisTarget[a]){
+        qmAxisFrom[a]=current;qmAxisTarget[a]=next;qmAxisStart[a]=QuickMenu_NowMs();
+        qmAxisDuration[a]=QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.ScrollMs"),100,0,250);
+    }
+    qmAxis=a;QM_AxisSelect();QM_AxisRemember(a);
+}
 static void QM_Confirm(PlayState* play,int key) {
     int d=qmLastDir,n=qmLastIndex,item,slot,type,value,i,same;
     if(d<0 || n<0 || n>=qmCount[d])return;
@@ -213,7 +292,11 @@ static int QM_Tick(PlayState* play) {
     QM_Animate();
     if(edge){
         if(qmOpen){QM_Transition(0);QM_Sound(NA_SE_SY_WIN_CLOSE);return 1;}
-        if(!qmVisible){QM_ClearFeedback();QM_Refresh();QM_Restore();}
+        if(!qmVisible){QM_ClearFeedback();QM_Refresh();QM_Restore();
+            qmScrollMode=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.CenterScroll"),1)!=0;
+            qmWrapMode=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.WrapItems"),0)!=0;
+            if(qmScrollMode)QM_AxisInit();
+        }
         QM_Transition(1);QM_Sound(NA_SE_SY_WIN_OPEN);qmStick=-1;qmRepeatDue=0;qmRepeatInterval=0;return 1;
     }
     if(!qmOpen)return qmVisible;
@@ -222,7 +305,7 @@ static int QM_Tick(PlayState* play) {
     x=in->cur.stick_x;y=in->cur.stick_y;
     if(x>35 || x< -35 || y>35 || y< -35) d=(x<0?-x:x)>(y<0?-y:y)?(x>0?1:3):(y>0?0:2);
     if(QM_RepeatMove(d,QuickMenu_NowMs(),CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.RepeatMs"),125))){
-        oldDir=qmDir;oldIndex=qmIndex;QM_Move(d);
+        oldDir=qmDir;oldIndex=qmIndex;if(qmScrollMode)QM_AxisMove(d);else QM_Move(d);
         if(oldDir!=qmDir || oldIndex!=qmIndex){QM_Remember();QM_Sound(NA_SE_SY_CURSOR);}
     }
     if(in->press.button & BTN_A)QM_Confirm(play,-1);

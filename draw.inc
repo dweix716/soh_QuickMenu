@@ -193,6 +193,119 @@ static void QM_DrawOverflow(PlayState* play,int d,int inward,float cx,float cy,i
     CLOSE_DISPS(play->state.gfxCtx);
     Matrix_Pop();FrameInterpolation_RecordCloseChild();
 }
+/* Center-scroll rendering: all logical entries are unique. The nearest
+ * wrapped copy is chosen only once per item. No scissor clipping: an item
+ * is drawn only when its entire texture and overlays fit the screen. */
+extern int QuickMenu_ScrollMode(void),QuickMenu_WrapMode(void),QuickMenu_ActiveAxis(void);
+extern int QuickMenu_AxisCount(int a),QuickMenu_AxisTarget(int a),QuickMenu_AxisEntry(int a,int k,int* d,int* n);
+extern float QuickMenu_AxisPosition(int a);
+static float QM_ScrollDistance(float rel,int size,int center,int gap){
+    float t=fabsf(rel);float extra=(center-size)*0.5f;
+    return (rel<0?-1.0f:1.0f)*(t*(size+gap)+(t<1.0f?t:1.0f)*extra);
+}
+static void QM_FixedDiamond(PlayState* play,int cx,int cy,int size,int fade){
+    FrameInterpolation_RecordOpenChild("QuickMenuFixedDiamond",0);
+    Matrix_Push();Matrix_Translate(cx-160.0f,120.0f-cy,0.0f,MTXMODE_NEW);
+    Matrix_Scale(1.0f/16.0f,1.0f/16.0f,1.0f,MTXMODE_APPLY);
+    OPEN_DISPS(play->state.gfxCtx);
+    gSPMatrix(OVERLAY_DISP++,MATRIX_NEWMTX(play->state.gfxCtx),G_MTX_MODELVIEW|G_MTX_LOAD);
+    CLOSE_DISPS(play->state.gfxCtx);
+    QM_DrawDiamond(play,0,0,size,fade);
+    Matrix_Pop();FrameInterpolation_RecordCloseChild();
+}
+static void QM_DrawScrollAxis(PlayState* play,int a,int active,int cx,int cy,int left,int right,int size,int center,int gap,int limit,int alpha,int offset){
+    int total=QuickMenu_AxisCount(a),target=QuickMenu_AxisTarget(a),wrap=QuickMenu_WrapMode();
+    int neg=a==0?3:0,pos=a==0?1:2,k,d,n,side,rank,sz,fade;
+    float p=QuickMenu_AxisPosition(a),space[2],edgePos[2]={0,0};
+    int cap[2],visible[2],edgeD[2]={-1,-1},edgeN[2]={-1,-1},edgeSize[2]={0,0},settled[2]={1,1};
+    space[0]=a==0?cx-left:cy-4;space[1]=a==0?right-cx:236-cy;
+    cap[0]=QM_ArmCapacity(space[0],size,center,gap,limit,total>0?total-1:0);
+    cap[1]=QM_ArmCapacity(space[1],size,center,gap,limit,total>0?total-1:0);
+    if(total<=0){QuickMenu_SetVisibleCount(neg,0);QuickMenu_SetVisibleCount(pos,0);return;}
+    if(wrap){
+        /* Use both sides' available space, but never duplicate inventory. */
+        while(cap[0]+cap[1]>total-1){if(cap[0]>=cap[1])cap[0]--;else cap[1]--;}
+    }
+    visible[0]=wrap?cap[0]:(cap[0]<target?cap[0]:target);
+    visible[1]=wrap?cap[1]:(cap[1]<total-1-target?cap[1]:total-1-target);
+    QuickMenu_SetVisibleCount(neg,visible[0]);QuickMenu_SetVisibleCount(pos,visible[1]);
+    for(k=0;k<total;k++){
+        int cycle=0;
+        float rel=k-p,dist,axial,x,y,v,edge,room,opacity=1.0f;
+        if(wrap){
+            float mid=(cap[1]-cap[0])*0.5f;
+            cycle=(int)floorf((rel-mid)/total+0.5f);
+            rel-=cycle*total;
+            if(rel<=mid-total*0.5f){rel+=total;cycle--;}
+        }
+        dist=fabsf(rel);side=rel<0?0:1;
+        if(!active && dist<0.999f)continue;
+        if(dist>cap[side]+0.999f)continue;
+        if(!QuickMenu_AxisEntry(a,k,&d,&n))continue;
+        sz=active?(int)floorf(size+(center-size)*(dist<1.0f?1.0f-dist:0.0f)+0.5f):size;
+        axial=QM_ScrollDistance(rel,size,center,gap);
+        if(dist<0.001f){v=QuickMenu_GetCenterAnimation();}
+        else{
+            rank=(int)ceilf(dist)-1;if(rank<0)rank=0;if(rank>7)rank=7;
+            v=QuickMenu_GetAnimation(side?pos:neg,rank);
+            if(v<1.0f)settled[side]=0;
+            edge=space[side]-sz*0.5f-QM_ICON_MARGIN;
+            axial=(side?1.0f:-1.0f)*(fabsf(axial)+(edge-fabsf(axial))*(1.0f-v));
+        }
+        x=cx+(a==0?axial:0);y=cy+(a==1?axial:0);
+        room=space[side]-fabsf(axial)-sz*0.5f-QM_ICON_MARGIN;
+        if(room<0 || x-sz*0.5f-QM_ICON_MARGIN<left || x+sz*0.5f+QM_ICON_MARGIN>right || y-sz*0.5f-QM_ICON_MARGIN<4 || y+sz*0.5f+QM_ICON_MARGIN>236)continue;
+        /* Fade only while fully on screen; never draw a partial texture. */
+        if(dist>cap[side])opacity=1.0f-(dist-cap[side]);
+        /* Fade a short circular list at its seam instead of teleporting
+         * an opaque icon across the cross. Different cycle IDs prevent
+         * the interpolation engine from sweeping a wrapped icon across it. */
+        if(wrap && fabsf(p-target)>0.001f){
+            float mid=(cap[1]-cap[0])*0.5f;
+            float seam=total*0.5f-fabsf(rel-mid);
+            if(seam<0.5f)opacity*=seam>0.0f?seam*2.0f:0.0f;
+        }
+        if(room<3.0f && dist>0.001f)opacity*=0.5f+room/6.0f;
+        fade=(int)(255.0f*opacity*(v*3.0f<1.0f?v*3.0f:1.0f));
+        if(fade<=0)continue;
+        QM_DrawIcon(play,QuickMenu_GetItem(d,n),QuickMenu_GetSlot(d,n),x,y,sz,
+            active && dist<0.5f?255:alpha,0,QuickMenu_IsEquipped(d,n),fade,100+d*64+n+(wrap && cycle%2!=0?32:0),QuickMenu_GetEquipFeedback(d,n));
+        if(dist>0.001f && fabsf(axial)>=edgePos[side]){
+            edgePos[side]=fabsf(axial);edgeD[side]=d;edgeN[side]=n;edgeSize[side]=sz;
+        }
+    }
+    if(!wrap && QuickMenu_IsOpen())for(side=0;side<2;side++){
+        int hidden=side?target+cap[1]<total-1:target-cap[0]>0;
+        int dir=side?pos:neg,ax=a==0?(side?1:-1):0,ay=a==1?(side?1:-1):0;
+        float x,y,clearance,free,at=edgePos[side];
+        if(!hidden || !settled[side] || fabsf(p-target)>0.001f)continue;
+        if(edgeD[side]<0){
+            /* No complete item fits this side: place a small indicator at
+             * the outer edge only if it cannot collide with the center. */
+            float available=space[side]-center*0.5f-QM_ICON_MARGIN;
+            if(available>QM_ARROW_SLOT+0.25f){
+                float anchor=space[side]-QM_ARROW_SLOT-0.25f;
+                QM_DrawOverflow(play,dir,0,cx+ax*anchor,cy+ay*anchor,0,0,QM_ARROW_SLOT+0.25f,0);
+            }
+            continue;
+        }
+        d=edgeD[side];n=edgeN[side];sz=edgeSize[side];
+        clearance=QM_ArrowClearance(sz,0,QuickMenu_IsEquipped(d,n),QuickMenu_GetEquipFeedback(d,n),QuickMenu_GetBindFeedback(QuickMenu_GetSlot(d,n)),ax,ay);
+        free=space[side]-at-sz*0.5f-clearance;
+        x=cx+ax*at;y=cy+ay*at;
+        QM_DrawOverflow(play,dir,0,x,y,sz,clearance,free,offset);
+    }
+}
+static void QM_DrawCenterScroll(PlayState* play,int cx,int cy,int left,int right,int size,int center,int gap,int limit,int alpha,int offset){
+    int a=QuickMenu_ActiveAxis();float margin=center*0.5f+QM_ICON_MARGIN;
+    /* Main icon, not arrows, determines center safety. */
+    if(cx<left+margin)cx=(int)ceilf(left+margin);if(cx>right-margin)cx=(int)floorf(right-margin);
+    if(cy<4+margin)cy=(int)ceilf(4+margin);if(cy>236-margin)cy=(int)floorf(236-margin);
+    QM_DrawScrollAxis(play,1-a,0,cx,cy,left,right,size,center,gap,limit,alpha,offset);
+    QM_DrawScrollAxis(play,a,1,cx,cy,left,right,size,center,gap,limit,alpha,offset);
+    QM_FixedDiamond(play,cx,cy,center,(int)(255.0f*QuickMenu_GetCenterAnimation()));
+    QuickMenu_LayoutComplete();Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+}
 static void QuickMenu_Draw(PlayState* play){
     int d,j,n,start,cap,space,selected=QuickMenu_GetIndex(),dir=QuickMenu_GetDir();
     int size=QM_CFG("IconSize",24,16,36),center=QM_CFG("CenterSize",32,20,48),gap=QM_CFG("Gap",8,4,20),step=size+gap;
@@ -200,6 +313,10 @@ static void QuickMenu_Draw(PlayState* play){
     int left=OTRGetRectDimensionFromLeftEdge(0)+4,right=OTRGetRectDimensionFromRightEdge(320)-4;
     int cx=QM_CFG("X",160,80,240),cy=QM_CFG("Y",120,80,160),limit=QM_CFG("Count",5,3,8),alpha=QM_CFG("Alpha",180,60,255);
     if(!QuickMenu_IsVisible())return;
+    if(QuickMenu_ScrollMode()){
+        func_8008A994(&play->interfaceCtx);Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+        QM_DrawCenterScroll(play,cx,cy,left,right,size,center,gap,limit,alpha,offset);return;
+    }
     /* Center safety is based only on main items, never arrow settings. */
     {
         float need[4];
