@@ -1,6 +1,6 @@
 param([string]$WorkDir = "$PSScriptRoot\work-cn", [switch]$ReuseCache)
 $ErrorActionPreference = 'Stop'
-$version = 'v0.7'
+$version = 'v0.7.1'
 $commit = '9749ffb8a31b5cd61f754f3aea564192e52565c6'
 function Run-Native { param([string]$Command,[string[]]$Arguments) & $Command @Arguments; if ($LASTEXITCODE -ne 0) { throw "${Command} failed: $LASTEXITCODE" } }
 $WorkDir = [IO.Path]::GetFullPath($WorkDir)
@@ -27,5 +27,5 @@ $out = Join-Path $PSScriptRoot 'output-cn'; New-Item -ItemType Directory -Path $
 $dest = Join-Path $out "soh_QuickMenu_$version.exe"
 Copy-Item $exe $dest -Force
 $sha = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
-@("QuickMenu=$version", "Revision=dual-axis-center-scroll", "Upstream=$commit", "Source=$env:GITHUB_SHA", "SHA256=$sha", "File=$(Split-Path $dest -Leaf)") | Set-Content -LiteralPath (Join-Path $out 'BUILD_INFO.txt') -Encoding utf8
+@("QuickMenu=$version", "Revision=linked-scroll-range-readout", "Upstream=$commit", "Source=$env:GITHUB_SHA", "SHA256=$sha", "File=$(Split-Path $dest -Leaf)") | Set-Content -LiteralPath (Join-Path $out 'BUILD_INFO.txt') -Encoding utf8
 Write-Host "BUILD SUCCESS: $dest (SHA256 $sha)"

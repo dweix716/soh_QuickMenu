@@ -1,4 +1,4 @@
-/* QuickMenu v0.7: direction 0 up, 1 right, 2 down, 3 left. */
+/* QuickMenu v0.7.1: direction 0 up, 1 right, 2 down, 3 left. */
 extern int QuickMenu_R3Down(void);
 static int qmOpen, qmPreviousR3, qmDir=-1, qmIndex=-1, qmLastDir=-1, qmLastIndex=-1, qmStick=-1;
 static u32 qmRepeatDue;
@@ -151,6 +151,13 @@ static int qmAxisTarget[2];
 static float qmAxisFrom[2];
 static u32 qmAxisStart[2];
 static int qmAxisDuration[2];
+/* 0: discrete ease, 1: continuous time-based track, 2: release settle. */
+static int qmAxisMotion[2],qmAxisHeldDir=-1;
+static float qmAxisSpeed[2],qmAxisCorrection[2],qmAxisCorrectionSlope[2];
+static int QM_RepeatMs(void){int v=QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.RepeatMs"),125,50,500);return ((v+2)/5)*5;}
+/* One source of truth: 50–500ms repeat => 100–1000ms transition. */
+static int QM_ScrollDurationMs(int interval){return interval*2;}
+
 static struct { int valid,slot,type,value; } qmAxisMemory[3][2];
 static int QM_AxisNegative(int a){return a==0?3:0;}
 static int QM_AxisPositive(int a){return a==0?1:2;}
@@ -169,10 +176,41 @@ int QuickMenu_ScrollMode(void){return qmScrollMode;}
 int QuickMenu_WrapMode(void){return qmWrapMode;}
 int QuickMenu_ActiveAxis(void){return qmAxis;}
 int QuickMenu_AxisTarget(int a){return qmAxisTarget[a];}
-float QuickMenu_AxisPosition(int a){
-    float t=qmAxisDuration[a]<=0?1.0f:QM_Unit((float)(u32)(QuickMenu_NowMs()-qmAxisStart[a])/qmAxisDuration[a]);
-    float inv=1.0f-t;
-    return qmAxisFrom[a]+(qmAxisTarget[a]-qmAxisFrom[a])*(1.0f-inv*inv*inv);
+/* Continuous motion is anchored once per held direction. Repeated input only
+ * advances the logical target; it never restarts the visual velocity curve. */
+static float QM_AxisSample(int a,u32 now,float* velocity){
+    float elapsed=(float)(u32)(now-qmAxisStart[a]),duration=(float)qmAxisDuration[a];
+    float t=duration<=0?1.0f:QM_Unit(elapsed/duration),inv=1.0f-t;
+    float from=qmAxisFrom[a],target=(float)qmAxisTarget[a],p,v=0.0f;
+    if(qmAxisMotion[a]==1){
+        float correction=qmAxisCorrection[a]*(1.0f+2.0f*t)*inv*inv+qmAxisCorrectionSlope[a]*duration*t*inv*inv;
+        p=from+qmAxisSpeed[a]*elapsed+correction;
+        v=qmAxisSpeed[a];
+        if(t<1.0f && duration>0.0f)v+=qmAxisCorrection[a]*6.0f*t*(t-1.0f)/duration+qmAxisCorrectionSlope[a]*(1.0f-4.0f*t+3.0f*t*t);
+        /* Never visually advance beyond a committed selection, even on a stalled input tick. */
+        if((qmAxisSpeed[a]>0.0f && p>=target)||(qmAxisSpeed[a]<0.0f && p<=target)){p=target;v=0.0f;}
+    }else if(qmAxisMotion[a]==2){
+        p=from+(target-from)*t*t*(3.0f-2.0f*t)+qmAxisSpeed[a]*duration*t*inv*inv;
+        if(t<1.0f && duration>0.0f)v=(target-from)*6.0f*t*inv/duration+qmAxisSpeed[a]*(1.0f-4.0f*t+3.0f*t*t);
+    }else{
+        p=from+(target-from)*(1.0f-inv*inv*inv);
+        if(t<1.0f && duration>0.0f)v=3.0f*(target-from)*inv*inv/duration;
+    }
+    if(velocity)*velocity=v;
+    return p;
+}
+float QuickMenu_AxisPosition(int a){return QM_AxisSample(a,QuickMenu_NowMs(),NULL);}
+static void QM_AxisSettle(int a,u32 now,int interval){
+    float speed,current=QM_AxisSample(a,now,&speed),remaining=qmAxisTarget[a]-current;
+    int duration=QM_ScrollDurationMs(interval);
+    if(fabsf(remaining)<0.0001f){current=(float)qmAxisTarget[a];duration=0;speed=0.0f;}
+    else if(speed*remaining<=0.0f)speed=0.0f;
+    else if(fabsf(speed)*duration>3.0f*fabsf(remaining))speed=3.0f*remaining/duration;
+    qmAxisFrom[a]=current;qmAxisSpeed[a]=speed;qmAxisStart[a]=now;qmAxisDuration[a]=duration;qmAxisMotion[a]=2;
+}
+static void QM_AxisRelease(u32 now,int interval){
+    if(qmAxisHeldDir>=0){int a=qmAxisHeldDir%2?0:1;if(qmAxisMotion[a]==1)QM_AxisSettle(a,now,interval);}
+    qmAxisHeldDir=-1;
 }
 static void QM_AxisSelect(void){
     int d,n;
@@ -199,29 +237,45 @@ static void QM_AxisInit(void){
                 qmEntries[d][n].type==qmAxisMemory[f][a].type && qmEntries[d][n].value==qmAxisMemory[f][a].value){qmAxisTarget[a]=k;break;}
         }
         if(a==qmAxis && qmLastDir>=0)qmAxisTarget[a]=QM_AxisIndex(qmLastDir,qmLastIndex);
-        qmAxisFrom[a]=(float)qmAxisTarget[a];qmAxisDuration[a]=0;
+        qmAxisFrom[a]=(float)qmAxisTarget[a];qmAxisDuration[a]=0;qmAxisMotion[a]=0;qmAxisSpeed[a]=0.0f;
     }
+    qmAxisHeldDir=-1;
     if(!QuickMenu_AxisCount(qmAxis))qmAxis=1-qmAxis;
     QM_AxisSelect();
 }
-static void QM_AxisMove(int d){
+static void QM_AxisMove(int d,u32 now,int interval,int repeat){
     int a=d%2?0:1,delta=d==1 || d==2?1:-1,count=QuickMenu_AxisCount(a),next;
-    float current;
+    float current,speed;
     if(!count)return;
-    current=QuickMenu_AxisPosition(a);
-    /* Rebase the unwrapped coordinate periodically, preserving the animation. */
+    current=QM_AxisSample(a,now,&speed);
+    /* Rebase both the logical target and the entire visual track. */
     if(qmWrapMode && (qmAxisTarget[a]>count*4 || qmAxisTarget[a]<-count*4)){
-        int normalized=QM_AxisMod(qmAxisTarget[a],count);
-        current+=(float)(normalized-qmAxisTarget[a]);qmAxisTarget[a]=normalized;
+        int normalized=QM_AxisMod(qmAxisTarget[a],count),shift=normalized-qmAxisTarget[a];
+        current+=(float)shift;qmAxisFrom[a]+=(float)shift;qmAxisTarget[a]=normalized;
     }
     next=qmAxisTarget[a]+delta;
     if(!qmWrapMode){if(next<0)next=0;if(next>=count)next=count-1;}
     if(count==1)next=qmAxisTarget[a];
     if(next!=qmAxisTarget[a]){
-        qmAxisFrom[a]=current;qmAxisTarget[a]=next;qmAxisStart[a]=QuickMenu_NowMs();
-        qmAxisDuration[a]=QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.ScrollMs"),100,0,250);
-    }
-    qmAxis=a;QM_AxisSelect();QM_AxisRemember(a);
+        qmAxisTarget[a]=next;
+        if(repeat){
+            if(qmAxisMotion[a]!=1 || qmAxisHeldDir!=d || speed==0.0f || fabsf(qmAxisSpeed[a]-(float)delta/interval)>0.000001f){
+                /* The nominal line trails committed selections by half a step at the next deadline.
+                 * This absorbs 20 Hz input quantization (100/150 ms at 125 ms).
+                 * Hermite correction joins the line without a position jump. */
+                float late=(float)(u32)(now-(qmRepeatDue-(u32)interval));
+                if(late>interval)late=0.0f;
+                qmAxisSpeed[a]=(float)delta/interval;
+                qmAxisFrom[a]=next-delta*(1.5f-late/interval);
+                qmAxisCorrection[a]=current-qmAxisFrom[a];
+                qmAxisCorrectionSlope[a]=speed-qmAxisSpeed[a];
+                qmAxisStart[a]=now;qmAxisDuration[a]=QM_ScrollDurationMs(interval);qmAxisMotion[a]=1;
+            }
+        }else{
+            qmAxisFrom[a]=current;qmAxisStart[a]=now;qmAxisDuration[a]=QM_ScrollDurationMs(interval);qmAxisMotion[a]=0;
+        }
+    }else if(qmAxisMotion[a]==1){QM_AxisSettle(a,now,interval);}
+    qmAxisHeldDir=d;qmAxis=a;QM_AxisSelect();QM_AxisRemember(a);
 }
 static void QM_Confirm(PlayState* play,int key) {
     int d=qmLastDir,n=qmLastIndex,item,slot,type,value,i,same;
@@ -291,7 +345,7 @@ static int QM_Tick(PlayState* play) {
     if(!p || gSaveContext.gameMode!=GAMEMODE_NORMAL || play->pauseCtx.state || play->pauseCtx.debugState || play->msgCtx.msgMode!=MSGMODE_NONE || Play_InCsMode(play) || play->transitionTrigger!=TRANS_TRIGGER_OFF || play->transitionMode!=TRANS_MODE_OFF || play->gameOverCtx.state!=GAMEOVER_INACTIVE || (p->stateFlags2 & PLAYER_STATE2_OCARINA_PLAYING) || (p->stateFlags1 & (PLAYER_STATE1_DEAD|PLAYER_STATE1_GETTING_ITEM|PLAYER_STATE1_START_CHANGING_HELD_ITEM))) {QM_ClearAnimation();return 0;}
     QM_Animate();
     if(edge){
-        if(qmOpen){QM_Transition(0);QM_Sound(NA_SE_SY_WIN_CLOSE);return 1;}
+        if(qmOpen){if(qmScrollMode)QM_AxisRelease(QuickMenu_NowMs(),QM_RepeatMs());QM_Transition(0);QM_Sound(NA_SE_SY_WIN_CLOSE);return 1;}
         if(!qmVisible){QM_ClearFeedback();QM_Refresh();QM_Restore();
             qmScrollMode=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.CenterScroll"),1)!=0;
             qmWrapMode=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.WrapItems"),0)!=0;
@@ -300,13 +354,17 @@ static int QM_Tick(PlayState* play) {
         QM_Transition(1);QM_Sound(NA_SE_SY_WIN_OPEN);qmStick=-1;qmRepeatDue=0;qmRepeatInterval=0;return 1;
     }
     if(!qmOpen)return qmVisible;
-    if(in->press.button & BTN_B){QM_Transition(0);QM_Sound(NA_SE_SY_WIN_CLOSE);return 1;}
+    if(in->press.button & BTN_B){if(qmScrollMode)QM_AxisRelease(QuickMenu_NowMs(),QM_RepeatMs());QM_Transition(0);QM_Sound(NA_SE_SY_WIN_CLOSE);return 1;}
     if(!qmReady){qmStick=-1;qmRepeatDue=0;qmRepeatInterval=0;return 1;}
     x=in->cur.stick_x;y=in->cur.stick_y;
     if(x>35 || x< -35 || y>35 || y< -35) d=(x<0?-x:x)>(y<0?-y:y)?(x>0?1:3):(y>0?0:2);
-    if(QM_RepeatMove(d,QuickMenu_NowMs(),CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.RepeatMs"),125))){
-        oldDir=qmDir;oldIndex=qmIndex;if(qmScrollMode)QM_AxisMove(d);else QM_Move(d);
-        if(oldDir!=qmDir || oldIndex!=qmIndex){QM_Remember();QM_Sound(NA_SE_SY_CURSOR);}
+    {
+        u32 now=QuickMenu_NowMs();int interval=QM_RepeatMs(),repeat=(d>=0 && d==qmStick);
+        if(qmScrollMode && d!=qmAxisHeldDir)QM_AxisRelease(now,interval);
+        if(QM_RepeatMove(d,now,interval)){
+            oldDir=qmDir;oldIndex=qmIndex;if(qmScrollMode)QM_AxisMove(d,now,interval,repeat);else QM_Move(d);
+            if(oldDir!=qmDir || oldIndex!=qmIndex){QM_Remember();QM_Sound(NA_SE_SY_CURSOR);}
+        }
     }
     if(in->press.button & BTN_A)QM_Confirm(play,-1);
     for(k=0;k<(CVarGetInteger(CVAR_ENHANCEMENT("DpadEquips"),0)?7:3);k++)if(in->press.button & keys[k]){QM_Confirm(play,k);break;}
