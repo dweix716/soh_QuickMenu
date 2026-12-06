@@ -1,8 +1,9 @@
-/* QuickMenu v0.8.3: direction 0 up, 1 right, 2 down, 3 left. */
+/* QuickMenu v0.8.4: direction 0 up, 1 right, 2 down, 3 left. */
 extern int QuickMenu_R3Down(void), QuickMenu_ButtonDown(int key);
 static int qmMapFocus,qmMapFloor,qmMapSide,qmMapItem,qmPreviousMap,qmMapAvailable,qmSession;
 static float qmMapFrom;
 static u32 qmMapStart;
+static int qmAudioOwned;
 static int qmOpen, qmPreviousR3, qmDir=-1, qmIndex=-1, qmLastDir=-1, qmLastIndex=-1, qmStick=-1;
 static u32 qmRepeatDue;
 static int qmRepeatInterval;
@@ -49,7 +50,12 @@ static void QM_Animate(void) {
     qmReady=qmOpen && (qmReady || (qmLayoutKnown && elapsed*2.0f >= qmAnimDuration+(maxCount>0?maxCount-1:0)*qmAnimDelay));
     if(!qmOpen && done)qmVisible=0;
 }
+static void QM_AudioPause(int opening){
+    if(opening && !qmAudioOwned){func_800F64E0(1);qmAudioOwned=1;}
+    else if(!opening && qmAudioOwned){qmAudioOwned=0;func_800F64E0(0);}
+}
 static void QM_ClearAnimation(void){
+    QM_AudioPause(0);
     int d,j;qmOpen=qmVisible=qmLayoutKnown=qmReady=0;qmCenterValue=qmBlurValue=0;
     for(d=0;d<4;d++){qmAnimCap[d]=0;for(j=0;j<8;j++)qmAnimValue[d][j]=0;}
 }
@@ -57,6 +63,7 @@ static void QM_Transition(int opening){
     int d,j;
     QM_Animate();
     if(!qmVisible && opening)QM_ClearAnimation();
+    QM_AudioPause(opening);
     qmOpen=opening;qmVisible=1;qmReady=0;qmAnimStart=QuickMenu_NowMs();
     qmAnimDuration=opening?QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.EnterMs"),260,0,500):QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.ExitMs"),220,0,500);
     qmAnimDelay=qmAnimDuration?QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.StaggerMs"),85,40,200):0;
@@ -392,11 +399,11 @@ static int QM_Tick(PlayState* play) {
     Input* in=&play->state.input[0];Player* p=GET_PLAYER(play);qmPreviousR3=r3;qmPreviousMap=map;
     qmMapAvailable=QM_MapSupported(play);if(!qmMapAvailable){qmMapFocus=0;qmMapFrom=0;}
     if(menuKey==mapKey)mapEdge=0;
-    if(!p || gSaveContext.gameMode!=GAMEMODE_NORMAL || play->pauseCtx.state || play->pauseCtx.debugState || play->msgCtx.msgMode!=MSGMODE_NONE || Play_InCsMode(play) || play->transitionTrigger!=TRANS_TRIGGER_OFF || play->transitionMode!=TRANS_MODE_OFF || play->gameOverCtx.state!=GAMEOVER_INACTIVE || (p->stateFlags2 & PLAYER_STATE2_OCARINA_PLAYING) || (p->stateFlags1 & (PLAYER_STATE1_DEAD|PLAYER_STATE1_GETTING_ITEM|PLAYER_STATE1_START_CHANGING_HELD_ITEM))) {QM_ClearAnimation();qmMapFocus=0;qmMapFrom=0;return 0;}
+    if(!p || gSaveContext.gameMode!=GAMEMODE_NORMAL || play->pauseCtx.state || play->pauseCtx.debugState || play->msgCtx.msgMode!=MSGMODE_NONE || Play_InCsMode(play) || play->transitionTrigger!=TRANS_TRIGGER_OFF || play->transitionMode!=TRANS_MODE_OFF || play->gameOverCtx.state!=GAMEOVER_INACTIVE || (p->stateFlags2 & PLAYER_STATE2_OCARINA_PLAYING) || (p->stateFlags1 & (PLAYER_STATE1_DEAD|PLAYER_STATE1_GETTING_ITEM|PLAYER_STATE1_START_CHANGING_HELD_ITEM))) {if(play->pauseCtx.state)qmAudioOwned=0;QM_ClearAnimation();qmMapFocus=0;qmMapFrom=0;return 0;}
     QM_Animate();
     if(mapEdge && qmMapAvailable && qmOpen && !edge){QM_MapSwitch(!qmMapFocus);return 1;}
     if(edge){
-        if(qmOpen){if(qmScrollMode)QM_AxisRelease(QuickMenu_NowMs(),QM_RepeatMs());QM_Transition(0);QM_Sound(NA_SE_SY_WIN_CLOSE);return 1;}
+        if(qmOpen){if(qmScrollMode)QM_AxisRelease(QuickMenu_NowMs(),QM_RepeatMs());QM_Transition(0);return 1;}
         if(!qmVisible){QM_ClearFeedback();QM_Refresh();QM_Restore();qmSession++;
             qmMapFocus=0;qmMapFrom=0;qmMapStart=QuickMenu_NowMs();qmMapSide=qmMapItem=0;
             qmMapFloor=VREG(30);if(qmMapFloor<0 || qmMapFloor>=8)qmMapFloor=0;
@@ -405,10 +412,10 @@ static int QM_Tick(PlayState* play) {
             qmWrapMode=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.WrapItems"),0)!=0;
             if(qmScrollMode)QM_AxisInit();
         }
-        QM_Transition(1);QM_Sound(NA_SE_SY_WIN_OPEN);qmMapFocus=0;qmMapFrom=0;qmMapStart=QuickMenu_NowMs();qmStick=-1;qmRepeatDue=0;qmRepeatInterval=0;return 1;
+        QM_Transition(1);qmMapFocus=0;qmMapFrom=0;qmMapStart=QuickMenu_NowMs();qmStick=-1;qmRepeatDue=0;qmRepeatInterval=0;return 1;
     }
     if(!qmOpen)return qmVisible;
-    if(in->press.button & BTN_B){if(qmScrollMode)QM_AxisRelease(QuickMenu_NowMs(),QM_RepeatMs());QM_Transition(0);QM_Sound(NA_SE_SY_WIN_CLOSE);return 1;}
+    if(in->press.button & BTN_B){if(qmScrollMode)QM_AxisRelease(QuickMenu_NowMs(),QM_RepeatMs());QM_Transition(0);return 1;}
     if(!qmReady){qmStick=-1;qmRepeatDue=0;qmRepeatInterval=0;return 1;}
     x=in->cur.stick_x;y=in->cur.stick_y;
     if(x>35 || x< -35 || y>35 || y< -35) d=(x<0?-x:x)>(y<0?-y:y)?(x>0?1:3):(y>0?0:2);
@@ -442,39 +449,118 @@ int QuickMenu_GetIndex(void){return qmIndex;}
 int QuickMenu_GetCenter(void){return QuickMenu_GetItem(qmLastDir,qmLastIndex);}
 void QuickMenu_Reset(void){QM_ClearFeedback();QM_ClearAnimation();qmMapAvailable=qmMapFocus=0;qmMapFrom=0;qmSession++;qmPreviousR3=QuickMenu_ButtonDown(QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.MenuButton"),0,0,9));qmPreviousMap=QuickMenu_ButtonDown(QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.MapButton"),1,0,9));}
 
-/* Nine-tap spatial blur. Copy the scene once, before HUD/menu drawing. */
+/* Cache only an opaque, fully settled rear composite. The normal HUD and
+ * foreground are never captured. Dedicated buffers are allocated with the
+ * engine's native resize-aware framebuffer API, not borrowed from pause or motion blur. */
+extern s32 gQuickMenuSourceFB,gQuickMenuCacheFB;
+typedef struct {
+    int session,w,h,left,right,msaa,strength,rear,alt,mirror,language,floor,mapSize,mapX,mapY,mapOpacity;
+    int iconSize,centerSize,gap,x,y,count,arrow,ammo,key,repeat,scroll,wrap;
+} QM_BlurKey;
+static QM_BlurKey qmCachedKey;
+static u8 qmCacheCopied;
+static int qmCachePending;
+static u32 qmCacheSince;
+static QM_BlurKey qmCandidateKey;
+static int qmCandidateValid;
+static void QM_InvalidateBlur(void){qmCachePending=0;qmCacheCopied=0;qmCandidateValid=0;}
+static int QM_BlurStrength(void){return QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.Blur"),2,0,4);}
+static int QM_BuildBlurKey(QM_BlurKey* k,float factor){
+    int d,j;
+    memset(k,0,sizeof(*k));
+    if(!qmVisible || !qmOpen || qmBlurValue<1.0f || factor<1.0f || !QM_BlurStrength() ||
+        gQuickMenuSourceFB<0 || gQuickMenuCacheFB<0)return 0;
+    k->session=qmSession;k->w=OTRGetGameRenderWidth();k->h=OTRGetGameRenderHeight();
+    if(k->w<32 || k->h<32)return 0;
+    k->left=OTRGetRectDimensionFromLeftEdge(0);k->right=OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH);
+    k->msaa=CVarGetInteger(CVAR_SETTING("MSAAValue"),1);
+    k->strength=QM_BlurStrength();k->alt=ResourceMgr_IsAltAssetsEnabled();
+    k->mirror=CVarGetInteger(CVAR_ENHANCEMENT("MirroredWorld"),0);
+    k->rear=qmMapAvailable?(qmMapFocus?2:1):0;
+    if(k->rear==1){
+        if(qmCenterValue<1.0f)return 0;
+        k->floor=qmMapFloor;k->language=gSaveContext.language;
+        k->mapSize=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.MapSize"),80);
+        k->mapX=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.MapX"),160);
+        k->mapY=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.MapY"),120);
+        k->mapOpacity=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.MapOpacity"),20);
+    }else if(k->rear==2){
+        /* Wait for the rear icons, their scrolling and equip/bind feedback to settle. */
+        if(!qmReady || qmCenterValue<1.0f || (u32)(QuickMenu_NowMs()-qmMapStart)<(u32)(QM_RepeatMs()*2+250))return 0;
+        for(d=0;d<4;d++)for(j=0;j<qmAnimCap[d];j++)if(qmAnimValue[d][j]<1.0f)return 0;
+        k->iconSize=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.IconSize"),24);
+        k->centerSize=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.CenterSize"),32);
+        k->gap=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.Gap"),8);
+        k->x=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.X"),160);
+        k->y=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.Y"),120);
+        k->count=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.Count"),5);
+        k->arrow=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.ArrowOffset"),2);
+        k->ammo=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.AmmoSize"),6);
+        k->key=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.KeySize"),12);
+        k->repeat=QM_RepeatMs();k->scroll=qmScrollMode;k->wrap=qmWrapMode;
+    }
+    return 1;
+}
+/* Returns true only after the renderer has actually copied the composite.
+ * Call BEFORE rendering the rear layer so cached geometry is not redrawn. */
+int QuickMenu_TryCachedBlur(PlayState* play,float factor){
+    QM_BlurKey k;Gfx* gfx;
+    QM_Animate();
+    if(!QM_BuildBlurKey(&k,factor)){QM_InvalidateBlur();return 0;}
+    if(!qmCachePending || memcmp(&k,&qmCachedKey,sizeof(k))!=0 || !qmCacheCopied)return 0;
+    OPEN_DISPS(play->state.gfxCtx);
+    gfx=OVERLAY_DISP;
+    FB_DrawFromFramebuffer(&gfx,gQuickMenuCacheFB,255);
+    OVERLAY_DISP=gfx;
+    CLOSE_DISPS(play->state.gfxCtx);
+    Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+    return 1;
+}
+/* Use the original engine's framebuffer copy setup and full-image coordinate
+ * convention. Each shifted tap rebinds the source texture; no stale tile,
+ * depth, culling or matrix state inherited from the dungeon map. */
 void QuickMenu_BlurLayer(PlayState* play,float factor) {
-    int strength=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.Blur"),2);
-    int w=OTRGetGameRenderWidth(),h=OTRGetGameRenderHeight(),r,i,dx,dy;
+    int strength=QM_BlurStrength();
+    int w=OTRGetGameRenderWidth(),h=OTRGetGameRenderHeight(),r,i,dx,dy,cacheReady=0;
     static const int ox[]={0,-1,1,0,0,-1,1,-1,1};
     static const int oy[]={0,0,0,-1,1,-1,-1,1,1};
-    Gfx* gfx;
+    Gfx* gfx;QM_BlurKey key;
     QM_Animate();
-    if(!qmVisible || qmBlurValue<=0 || strength<=0 || w<32 || h<32 || gReusableFrameBuffer<0)return;
-    if(strength>4)strength=4;
-    if(factor<=0.0f)return;
+    if(!qmVisible || qmBlurValue<=0 || strength<=0 || w<32 || h<32 || gQuickMenuSourceFB<0 || factor<=0.0f){QM_InvalidateBlur();return;}
+    if(QM_BuildBlurKey(&key,factor)){
+        if(!qmCandidateValid || memcmp(&key,&qmCandidateKey,sizeof(key))!=0){
+            qmCandidateKey=key;qmCandidateValid=1;qmCacheSince=QuickMenu_NowMs();
+        }
+        cacheReady=key.rear!=2 || (u32)(QuickMenu_NowMs()-qmCacheSince)>=(u32)(QM_RepeatMs()*2);
+    }else QM_InvalidateBlur();
     r=(int)((strength*h+120)/240*qmBlurValue*factor);if(r<1)r=1;
     if(r>w/8)r=w/8;if(r>h/8)r=h/8;
     OPEN_DISPS(play->state.gfxCtx);
     gfx=OVERLAY_DISP;
-    FB_CopyToFramebuffer(&gfx,0,gReusableFrameBuffer,false,NULL);
+    FB_CopyToFramebuffer(&gfx,0,gQuickMenuSourceFB,false,NULL);
     gDPPipeSync(gfx++);
-    gDPSetOtherMode(gfx++, G_AD_DISABLE | G_CD_DISABLE | G_CK_NONE | G_TC_FILT | G_TF_BILERP | G_TT_NONE | G_TL_TILE | G_TD_CLAMP | G_TP_NONE | G_CYC_1CYCLE | G_PM_NPRIMITIVE,
+    /* Same base state as FB_DrawFromFramebuffer, with bilinear sampling. */
+    gDPSetOtherMode(gfx++,G_AD_NOISE | G_CD_NOISE | G_CK_NONE | G_TC_FILT | G_TF_BILERP | G_TT_NONE | G_TL_TILE | G_TD_CLAMP | G_TP_NONE | G_CYC_1CYCLE | G_PM_NPRIMITIVE,
                     G_AC_NONE | G_ZS_PRIM | G_RM_CLD_SURF | G_RM_CLD_SURF2);
     gSPClearGeometryMode(gfx++,G_CULL_BOTH | G_FOG | G_LIGHTING | G_TEXTURE_GEN | G_TEXTURE_GEN_LINEAR);
-    gDPSetCombineLERP(gfx++, TEXEL0,0,ENVIRONMENT,0,0,0,0,ENVIRONMENT,TEXEL0,0,ENVIRONMENT,0,0,0,0,ENVIRONMENT);
+    gSPSetGeometryMode(gfx++,G_ZBUFFER | G_SHADE | G_SHADING_SMOOTH);
+    gDPSetCombineLERP(gfx++,TEXEL0,0,ENVIRONMENT,0,0,0,0,ENVIRONMENT,TEXEL0,0,ENVIRONMENT,0,0,0,0,ENVIRONMENT);
     gDPSetScissor(gfx++,G_SC_NON_INTERLACE,0,0,SCREEN_WIDTH,SCREEN_HEIGHT);
-    gDPSetTextureImageFB(gfx++,0,0,0,gReusableFrameBuffer);
     for(i=0;i<9;i++) {
         dx=ox[i]*r;dy=oy[i]*r;
         gDPPipeSync(gfx++);
         gDPSetEnvColor(gfx++,255,255,255,i==0?255:(int)(255.0f*qmBlurValue*factor/(i+1)));
+        gDPSetTextureImageFB(gfx++,0,0,0,gQuickMenuSourceFB);
         gDPImageRectangle(gfx++,OTRGetRectDimensionFromLeftEdge(0)*4,0,r+dx,r+dy,
             OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH)*4,SCREEN_HEIGHT*4,w-r+dx,h-r+dy,
             G_TX_RENDERTILE,w,h);
     }
     gDPPipeSync(gfx++);
     gDPSetEnvColor(gfx++,255,255,255,255);
+    if(cacheReady){
+        qmCachedKey=key;qmCacheCopied=0;qmCachePending=1;
+        FB_CopyToFramebuffer(&gfx,0,gQuickMenuCacheFB,false,&qmCacheCopied);
+    }else {qmCachePending=0;qmCacheCopied=0;}
     OVERLAY_DISP=gfx;
     CLOSE_DISPS(play->state.gfxCtx);
     Gfx_SetupDL_39Overlay(play->state.gfxCtx);
@@ -482,6 +568,7 @@ void QuickMenu_BlurLayer(PlayState* play,float factor) {
 
 extern void QuickMenu_DrawBackLayer(PlayState* play);
 static void QM_BlurScene(PlayState* play){
+    if(!qmVisible){QM_InvalidateBlur();return;}
     if(qmMapAvailable)QuickMenu_DrawBackLayer(play);
-    else QuickMenu_BlurLayer(play,1.0f);
+    else if(!QuickMenu_TryCachedBlur(play,1.0f))QuickMenu_BlurLayer(play,1.0f);
 }

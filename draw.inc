@@ -581,6 +581,7 @@ static void* qmDungeonItemTexs[] = {
 extern int QuickMenu_MapAvailable(void),QuickMenu_MapFocus(void),QuickMenu_MapFloor(void),QuickMenu_MapSide(void),QuickMenu_MapItem(void),QuickMenu_MapFloorVisible(int f);
 extern float QuickMenu_MapBlend(void);
 extern void QuickMenu_BlurLayer(PlayState* play,float factor);
+extern int QuickMenu_TryCachedBlur(PlayState* play,float factor);
 extern PauseMapMarksData gPauseMapMarkDataTable[],gPauseMapMarkDataTableMasterQuest[];
 static Gfx* QM_MapSolid(PlayState* play,Gfx* dl,float x,float y,float w,float h,int r,int g,int b,int alpha){
     int i;Vtx* v=Graph_Alloc(play->state.gfxCtx,4*sizeof(Vtx));
@@ -591,7 +592,7 @@ static Gfx* QM_MapSolid(PlayState* play,Gfx* dl,float x,float y,float w,float h,
 static Gfx* QM_MapCursor(PlayState* play,Gfx* dl,float x,float y,float w,float h,int alpha){
     static const void* tex[]={gPauseMenuCursorTopLeftTex,gPauseMenuCursorTopRightTex,
         gPauseMenuCursorBottomLeftTex,gPauseMenuCursorBottomRightTex};
-    int i;const float s=8.0f;
+    int i;const float s=h<18.0f?6.0f:8.0f;
     gDPPipeSync(dl++);
     gDPSetCombineLERP(dl++,PRIMITIVE,ENVIRONMENT,TEXEL0,ENVIRONMENT,TEXEL0,0,PRIMITIVE,0,
         PRIMITIVE,ENVIRONMENT,TEXEL0,ENVIRONMENT,TEXEL0,0,PRIMITIVE,0);
@@ -662,7 +663,7 @@ static void QM_DrawDungeon(PlayState* play,float blend){
             gDPLoadTextureBlock(dl++,gDungeonMapLinkHeadTex,G_IM_FMT_RGBA,G_IM_SIZ_16b,16,16,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
             dl=QM_Quad(play,dl,-83,yy,14,14,16,16);
         }
-        if(QuickMenu_MapFocus() && !QuickMenu_MapSide() && f==i)dl=QM_MapCursor(play,dl,-70,yy-2,26,18,a);
+        if(QuickMenu_MapFocus() && !QuickMenu_MapSide() && f==i)dl=QM_MapCursor(play,dl,-68,yy,22,14,a);
     }
     palette=Graph_Alloc(play->state.gfxCtx,32);QM_MapPalette(play,m,f,palette);
     gDPPipeSync(dl++);gDPSetTextureFilter(dl++,G_TF_POINT);gDPSetCombineMode(dl++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);gDPSetPrimColor(dl++,0,0,255,255,255,a);
@@ -701,7 +702,7 @@ static void QM_DrawDungeon(PlayState* play,float blend){
             gDPLoadTextureBlock(dl++,qmDungeonItemTexs[item],G_IM_FMT_RGBA,G_IM_SIZ_32b,24,24,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
             dl=QM_Quad(play,dl,58,yy+1,22,22,24,24);
         }
-        if(QuickMenu_MapFocus() && QuickMenu_MapSide() && QuickMenu_MapItem()==i)dl=QM_MapCursor(play,dl,55,yy-2,28,28,a);
+        if(QuickMenu_MapFocus() && QuickMenu_MapSide() && QuickMenu_MapItem()==i)dl=QM_MapCursor(play,dl,57,yy,24,24,a);
     }
     OVERLAY_DISP=dl;CLOSE_DISPS(play->state.gfxCtx);Matrix_Pop();FrameInterpolation_RecordCloseChild();Gfx_SetupDL_39Overlay(play->state.gfxCtx);
 }
@@ -711,6 +712,7 @@ static float qmLayerBlend;
 void QuickMenu_DrawBackLayer(PlayState* play){
     if(!QuickMenu_IsVisible() || !QuickMenu_MapAvailable())return;
     qmLayerBlend=QuickMenu_MapBlend();
+    if(QuickMenu_TryCachedBlur(play,qmLayerBlend<0.5f?1.0f-qmLayerBlend:qmLayerBlend))return;
     if(qmLayerBlend<0.5f)QM_DrawDungeon(play,qmLayerBlend);
     else QM_DrawItems(play);
     QuickMenu_BlurLayer(play,qmLayerBlend<0.5f?1.0f-qmLayerBlend:qmLayerBlend);
