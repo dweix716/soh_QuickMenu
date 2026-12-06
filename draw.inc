@@ -1,6 +1,13 @@
+#include "textures/map_48x85_static/map_48x85_static.h"
+#include "textures/icon_item_24_static/icon_item_24_static.h"
+#include "textures/icon_item_dungeon_static/icon_item_dungeon_static.h"
+#include "textures/icon_item_nes_static/icon_item_nes_static.h"
+#include "textures/icon_item_ger_static/icon_item_ger_static.h"
+#include "textures/icon_item_fra_static/icon_item_fra_static.h"
+#include "textures/icon_item_jpn_static/icon_item_jpn_static.h"
 #include <math.h>
 extern int QuickMenu_GetItem(int d,int n),QuickMenu_GetCount(int d),QuickMenu_IsOpen(void),QuickMenu_GetDir(void),QuickMenu_GetIndex(void),QuickMenu_GetCenter(void),QuickMenu_GetSlot(int d,int n),QuickMenu_GetCenterSlot(void);
-extern int QuickMenu_IsVisible(void);
+extern int QuickMenu_IsVisible(void),QuickMenu_MapFocus(void);
 extern u32 QuickMenu_NowMs(void);
 extern void QuickMenu_SetVisibleCount(int d,int count);
 extern float QuickMenu_GetAnimation(int d,int rank),QuickMenu_GetCenterAnimation(void);
@@ -303,13 +310,70 @@ static void QM_DrawCenterScroll(PlayState* play,int cx,int cy,int left,int right
     if(cy<4+margin)cy=(int)ceilf(4+margin);if(cy>236-margin)cy=(int)floorf(236-margin);
     QM_DrawScrollAxis(play,1-a,0,cx,cy,left,right,size,center,gap,limit,alpha,offset);
     QM_DrawScrollAxis(play,a,1,cx,cy,left,right,size,center,gap,limit,alpha,offset);
-    QM_FixedDiamond(play,cx,cy,center,(int)(255.0f*QuickMenu_GetCenterAnimation()));
+    if(!QuickMenu_MapFocus())QM_FixedDiamond(play,cx,cy,center,(int)(255.0f*QuickMenu_GetCenterAnimation()));
     QuickMenu_LayoutComplete();Gfx_SetupDL_39Overlay(play->state.gfxCtx);
 }
-static void QuickMenu_Draw(PlayState* play){
+/* Classic window and cursor states, reset on new menu session. */
+extern int QuickMenu_Session(void),QuickMenu_RepeatMs(void),QuickMenu_ClassicStick(void);
+extern u32 QuickMenu_RepeatDeadline(void);
+static int qmDrawSession=-1,qmClassicInit,qmClassicTarget[4];
+static float qmClassicWindow[4],qmCursorX,qmCursorY,qmCursorSize;
+static u32 qmClassicTick;
+typedef struct { float from,speed,correction,slope; int target,duration,motion,dir,interval; u32 start; } QM_ClassicTrack;
+static QM_ClassicTrack qmClassicTrack[4];
+static float QM_ClassicSample(QM_ClassicTrack* a,u32 now,float* speed){
+    float elapsed=(float)(u32)(now-a->start),duration=(float)a->duration;
+    float t=duration<=0?1.0f:elapsed/duration,inv,p,v=0.0f;
+    if(t>1.0f)t=1.0f;inv=1.0f-t;
+    if(a->motion==1){
+        p=a->from+a->speed*elapsed+a->correction*(1.0f+2.0f*t)*inv*inv+a->slope*duration*t*inv*inv;
+        v=a->speed;
+        if(t<1.0f && duration>0)v+=a->correction*6.0f*t*(t-1.0f)/duration+a->slope*(1.0f-4.0f*t+3.0f*t*t);
+        if((a->speed>0 && p>=a->target)||(a->speed<0 && p<=a->target)){p=(float)a->target;v=0;}
+    }else if(a->motion==2){
+        p=a->from+(a->target-a->from)*t*t*(3.0f-2.0f*t)+a->speed*duration*t*inv*inv;
+        if(t<1.0f && duration>0)v=(a->target-a->from)*6.0f*t*inv/duration+a->speed*(1.0f-4.0f*t+3.0f*t*t);
+    }else{
+        p=a->from+(a->target-a->from)*(1.0f-inv*inv*inv);
+        if(t<1.0f && duration>0)v=3.0f*(a->target-a->from)*inv*inv/duration;
+    }
+    if(speed)*speed=v;return p;
+}
+static void QM_ClassicSettle(QM_ClassicTrack* a,u32 now,int interval){
+    float speed,p=QM_ClassicSample(a,now,&speed),rem=a->target-p;int duration=interval*2;
+    if(fabsf(rem)<0.0001f){p=(float)a->target;duration=0;speed=0;}
+    else if(speed*rem<=0)speed=0;
+    else if(fabsf(speed)*duration>3.0f*fabsf(rem))speed=3.0f*rem/duration;
+    a->from=p;a->speed=speed;a->start=now;a->duration=duration;a->motion=2;
+}
+static float QM_ClassicUpdate(QM_ClassicTrack* a,int target,int held,int interval,u32 now,u32 due,int reset){
+    float p,speed;int delta;
+    if(reset){memset(a,0,sizeof(*a));a->target=target;a->from=(float)target;a->start=now;return a->from;}
+    p=QM_ClassicSample(a,now,&speed);
+    if(target!=a->target){
+        delta=target>a->target?1:-1;
+        if(abs(target-a->target)==1 && held==delta && a->dir==delta){
+            if(a->motion!=1 || a->interval!=interval || speed==0.0f){
+                float late=(float)(u32)(now-(due-(u32)interval));if(late>interval)late=0;
+                a->speed=(float)delta/interval;a->from=target-delta*(1.5f-late/interval);
+                a->correction=p-a->from;a->slope=speed-a->speed;a->start=now;a->duration=interval*2;a->motion=1;
+            }
+        }else{a->from=p;a->start=now;a->duration=interval*2;a->motion=0;}
+        a->target=target;a->dir=delta;a->interval=interval;
+    }else if(a->motion==1 && (held!=a->dir || interval!=a->interval))QM_ClassicSettle(a,now,interval);
+    if(held!=a->dir)a->dir=0;
+    return QM_ClassicSample(a,now,NULL);
+}
+static float QM_ClassicEase(float from,float to,float dt,float interval){
+    float p=1.0f-expf(-dt*4.0f/interval);
+    float v=from+(to-from)*p;
+    return fabsf(v-to)<0.03f?to:v;
+}
+static void QM_DrawItems(PlayState* play){
     int d,j,n,start,cap,space,selected=QuickMenu_GetIndex(),dir=QuickMenu_GetDir();
     int size=QM_CFG("IconSize",24,16,36),center=QM_CFG("CenterSize",32,20,48),gap=QM_CFG("Gap",8,4,20),step=size+gap;
     int offset=QM_CFG("ArrowOffset",2,0,8);
+    u32 now=QuickMenu_NowMs();float dt,interval=(float)QuickMenu_RepeatMs(),cursorX,cursorY,cursorSize;
     int left=OTRGetRectDimensionFromLeftEdge(0)+4,right=OTRGetRectDimensionFromRightEdge(320)-4;
     int cx=QM_CFG("X",160,80,240),cy=QM_CFG("Y",120,80,160),limit=QM_CFG("Count",5,3,8),alpha=255;
     if(!QuickMenu_IsVisible())return;
@@ -331,27 +395,53 @@ static void QuickMenu_Draw(PlayState* play){
     }
     func_8008A994(&play->interfaceCtx);
     Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+    if(qmDrawSession!=QuickMenu_Session()){
+        qmDrawSession=QuickMenu_Session();qmClassicInit=0;qmClassicTick=now;
+        for(d=0;d<4;d++){qmClassicWindow[d]=0;qmClassicTarget[d]=0;}
+    }
+    dt=(float)(u32)(now-qmClassicTick);if(dt>100.0f)dt=100.0f;qmClassicTick=now;
+    cursorX=cx;cursorY=cy;cursorSize=center;
     for(d=0;d<4;d++){
         float first,edge;int inner,outer,allArrived=1;
         n=QuickMenu_GetCount(d);space=d==0?cy-4:d==1?right-cx:d==2?236-cy:cx-left;
         cap=QM_ArmCapacity(space,size,center,gap,limit,n);
         QuickMenu_SetVisibleCount(d,cap);if(cap<=0)continue;
-        start=dir==d && selected>=cap?selected-cap+1:0;
+        start=qmClassicTarget[d];if(start>n-cap)start=n-cap;if(start<0)start=0;
+        if(dir==d){if(selected<start)start=selected;if(selected>=start+cap)start=selected-cap+1;}
+        qmClassicTarget[d]=start;
+        {int stick=QuickMenu_ClassicStick(),held=dir==d?(stick==d?1:stick==(d+2)%4?-1:0):0;
+         qmClassicWindow[d]=QM_ClassicUpdate(&qmClassicTrack[d],start,held,(int)interval,now,QuickMenu_RepeatDeadline(),!qmClassicInit || qmClassicWindow[d]>n-cap);}
+        if(qmClassicWindow[d]<0)qmClassicWindow[d]=0;
+        if(qmClassicWindow[d]>n-cap)qmClassicWindow[d]=(float)(n-cap);
         inner=start>0;outer=start+cap<n;
-        first=QM_ArmFirst(size,center,gap);
-        edge=space-size*0.5f-QM_ICON_MARGIN;
-        for(j=0;j<cap;j++){
-            int fade;float target=first+j*step,off,x,y;
-            float v=QuickMenu_GetAnimation(d,j);
-
-            /* Start just inside the safe screen edge: full icon and overlays
-             * always fit. Nearest slot travels furthest; fade in from zero. */
+        first=QM_ArmFirst(size,center,gap);edge=space-size*0.5f-QM_ICON_MARGIN;
+        if(fabsf(qmClassicWindow[d]-start)>0.001f)allArrived=0;
+        for(j=0;j<n;j++){
+            int fade,rank;float rel=j-qmClassicWindow[d],target,off,x,y,v,opacity=1.0f;
+            /* Fully drawn icons only. Fade at the inner/outer window ends,
+             * never clip a texture or move the main layout for arrows. */
+            {int visualStart=(int)floorf(qmClassicWindow[d]+0.5f);
+             if(j<visualStart || j>=visualStart+cap)continue;}
+            if(rel<0.0f)opacity=1.0f+2.0f*rel;
+            if(rel>cap-1.0f)opacity=1.0f-2.0f*(rel-(cap-1));
+            if(opacity<=0.0f)continue;
+            /* Incoming/outgoing icons cannot enter the central icon area. */
+            if(first+rel*step<(center+size)*0.5f+0.25f)continue;
+            rank=(int)floorf(rel+0.5f);if(rank<0)rank=0;if(rank>7)rank=7;
+            target=first+rel*step;v=QuickMenu_GetAnimation(d,rank);
             if(v<1.0f)allArrived=0;
             off=target+(edge-target)*(1.0f-v);
             x=cx+(d==1?off:d==3?-off:0);y=cy+(d==2?off:d==0?-off:0);
             if(x-size*0.5f-QM_ICON_MARGIN<left || x+size*0.5f+QM_ICON_MARGIN>right || y-size*0.5f-QM_ICON_MARGIN<4 || y+size*0.5f+QM_ICON_MARGIN>236)continue;
-            fade=(int)(255.0f*(v*3.0f<1.0f?v*3.0f:1.0f));
-            QM_DrawIcon(play,QuickMenu_GetItem(d,start+j),QuickMenu_GetSlot(d,start+j),x,y,size,dir==d && selected==start+j?255:alpha,dir==d && selected==start+j,QuickMenu_IsEquipped(d,start+j),fade,d*8+j,QuickMenu_GetEquipFeedback(d,start+j));
+            fade=(int)(255.0f*opacity*(v*3.0f<1.0f?v*3.0f:1.0f));
+            if(fade<=0)continue;
+            QM_DrawIcon(play,QuickMenu_GetItem(d,j),QuickMenu_GetSlot(d,j),x,y,size,alpha,0,QuickMenu_IsEquipped(d,j),fade,500+d*32+j,QuickMenu_GetEquipFeedback(d,j));
+        }
+        if(dir==d){float rel=selected-qmClassicWindow[d],target,v;
+            if(rel<0)rel=0;if(rel>cap-1)rel=cap-1;
+            target=first+rel*step;v=QuickMenu_GetAnimation(d,(int)floorf(rel+0.5f));
+            target+=(edge-target)*(1.0f-v);
+            cursorX=cx+(d==1?target:d==3?-target:0);cursorY=cy+(d==2?target:d==0?-target:0);cursorSize=size;
         }
         /* Draw only active slots, anchored to the actual end icon. Both
          * may be present. Wait for the arm to settle so no moving icon
@@ -376,10 +466,247 @@ static void QuickMenu_Draw(PlayState* play){
             }
         }
     }
-    QM_DrawIcon(play,QuickMenu_GetCenter(),QuickMenu_GetCenterSlot(),cx,cy,center,255,dir<0,QuickMenu_IsCenterEquipped(),(int)(255.0f*QuickMenu_GetCenterAnimation()),32,QuickMenu_GetCenterEquipFeedback());
+    QM_DrawIcon(play,QuickMenu_GetCenter(),QuickMenu_GetCenterSlot(),cx,cy,center,255,0,QuickMenu_IsCenterEquipped(),(int)(255.0f*QuickMenu_GetCenterAnimation()),32,QuickMenu_GetCenterEquipFeedback());
+    if(!qmClassicInit){qmCursorX=cursorX;qmCursorY=cursorY;qmCursorSize=cursorSize;qmClassicInit=1;}
+    else {qmCursorX=QM_ClassicEase(qmCursorX,cursorX,dt,interval*2.0f);qmCursorY=QM_ClassicEase(qmCursorY,cursorY,dt,interval*2.0f);qmCursorSize=QM_ClassicEase(qmCursorSize,cursorSize,dt,interval*2.0f);}
+    if(!QuickMenu_MapFocus())QM_FixedDiamond(play,(int)(qmCursorX+0.5f),(int)(qmCursorY+0.5f),(int)(qmCursorSize+0.5f),(int)(255.0f*QuickMenu_GetCenterAnimation()));
     QuickMenu_LayoutComplete();
     Gfx_SetupDL_39Overlay(play->state.gfxCtx);
 }
+
+/* V0.8 native dungeon map resources; same ordering as upstream pause map. */
+static void* qmDungeonTexs[] = {
+    gDekuTreePauseScreenMapFloor3LeftTex,
+    gDekuTreePauseScreenMapFloor3RightTex,
+    gDekuTreePauseScreenMapFloor2LeftTex,
+    gDekuTreePauseScreenMapFloor2RightTex,
+    gDekuTreePauseScreenMapFloor1LeftTex,
+    gDekuTreePauseScreenMapFloor1RightTex,
+    gDekuTreePauseScreenMapBasement1LeftTex,
+    gDekuTreePauseScreenMapBasement1RightTex,
+    gDekuTreePauseScreenMapBasement2LeftTex,
+    gDekuTreePauseScreenMapBasement2RightTex,
+    gDodongosCavernPauseScreenMapFloor2LeftTex,
+    gDodongosCavernPauseScreenMapFloor2RightTex,
+    gDodongosCavernPauseScreenMapFloor1LeftTex,
+    gDodongosCavernPauseScreenMapFloor1RightTex,
+    gJabuPauseScreenMapFloor1LeftTex,
+    gJabuPauseScreenMapFloor1RightTex,
+    gJabuPauseScreenMapBasement1LeftTex,
+    gJabuPauseScreenMapBasement1RightTex,
+    gForestTemplePauseScreenMapFloor2LeftTex,
+    gForestTemplePauseScreenMapFloor2RightTex,
+    gForestTemplePauseScreenMapFloor1LeftTex,
+    gForestTemplePauseScreenMapFloor1RightTex,
+    gForestTemplePauseScreenMapBasement1LeftTex,
+    gForestTemplePauseScreenMapBasement1RightTex,
+    gForestTemplePauseScreenMapBasement2LeftTex,
+    gForestTemplePauseScreenMapBasement2RightTex,
+    gFireTemplePauseScreenMapFloor5LeftTex,
+    gFireTemplePauseScreenMapFloor5RightTex,
+    gFireTemplePauseScreenMapFloor4LeftTex,
+    gFireTemplePauseScreenMapFloor4RightTex,
+    gFireTemplePauseScreenMapFloor3LeftTex,
+    gFireTemplePauseScreenMapFloor3RightTex,
+    gFireTemplePauseScreenMapFloor2LeftTex,
+    gFireTemplePauseScreenMapFloor2RightTex,
+    gFireTemplePauseScreenMapFloor1LeftTex,
+    gFireTemplePauseScreenMapFloor1RightTex,
+    gWaterTemplePauseScreenMapFloor3LeftTex,
+    gWaterTemplePauseScreenMapFloor3RightTex,
+    gWaterTemplePauseScreenMapFloor2LeftTex,
+    gWaterTemplePauseScreenMapFloor2RightTex,
+    gWaterTemplePauseScreenMapFloor1LeftTex,
+    gWaterTemplePauseScreenMapFloor1RightTex,
+    gWaterTemplePauseScreenMapBasement1LeftTex,
+    gWaterTemplePauseScreenMapBasement1RightTex,
+    gSpiritTemplePauseScreenMapFloor4LeftTex,
+    gSpiritTemplePauseScreenMapFloor4RightTex,
+    gSpiritTemplePauseScreenMapFloor3LeftTex,
+    gSpiritTemplePauseScreenMapFloor3RightTex,
+    gSpiritTemplePauseScreenMapFloor2LeftTex,
+    gSpiritTemplePauseScreenMapFloor2RightTex,
+    gSpiritTemplePauseScreenMapFloor1LeftTex,
+    gSpiritTemplePauseScreenMapFloor1RightTex,
+    gShadowTemplePauseScreenMapBasement1LeftTex,
+    gShadowTemplePauseScreenMapBasement1RightTex,
+    gShadowTemplePauseScreenMapBasement2LeftTex,
+    gShadowTemplePauseScreenMapBasement2RightTex,
+    gShadowTemplePauseScreenMapBasement3LeftTex,
+    gShadowTemplePauseScreenMapBasement3RightTex,
+    gShadowTemplePauseScreenMapBasement4LeftTex,
+    gShadowTemplePauseScreenMapBasement4RightTex,
+    gBottomOfTheWellPauseScreenMapBasement1LeftTex,
+    gBottomOfTheWellPauseScreenMapBasement1RightTex,
+    gBottomOfTheWellPauseScreenMapBasement2LeftTex,
+    gBottomOfTheWellPauseScreenMapBasement2RightTex,
+    gBottomOfTheWellPauseScreenMapBasement3LeftTex,
+    gBottomOfTheWellPauseScreenMapBasement3RightTex,
+    gIceCavernPauseScreenMapFloor1LeftTex,
+    gIceCavernPauseScreenMapFloor1RightTex,
+};
+static void* qmDungeonTitleTexs[] = {
+        gPauseDekuTitleENGTex, gPauseDodongoTitleENGTex,   gPauseJabuTitleENGTex,   gPauseForestTitleENGTex,
+        gPauseFireTitleENGTex, gPauseWaterTitleENGTex,     gPauseSpiritTitleENGTex, gPauseShadowTitleENGTex,
+        gPauseBotWTitleENGTex, gPauseIceCavernTitleENGTex,
+
+        gPauseDekuTitleGERTex, gPauseDodongoTitleGERTex,   gPauseJabuTitleGERTex,   gPauseForestTitleGERTex,
+        gPauseFireTitleGERTex, gPauseWaterTitleGERTex,     gPauseSpiritTitleGERTex, gPauseShadowTitleGERTex,
+        gPauseBotWTitleGERTex, gPauseIceCavernTitleGERTex,
+
+        gPauseDekuTitleFRATex, gPauseDodongoTitleFRATex,   gPauseJabuTitleFRATex,   gPauseForestTitleFRATex,
+        gPauseFireTitleFRATex, gPauseWaterTitleFRATex,     gPauseSpiritTitleFRATex, gPauseShadowTitleFRATex,
+        gPauseBotWTitleFRATex, gPauseIceCavernTitleFRATex,
+
+        gPauseDekuTitleJPNTex, gPauseDodongoTitleJPNTex,   gPauseJabuTitleJPNTex,   gPauseForestTitleJPNTex,
+        gPauseFireTitleJPNTex, gPauseWaterTitleJPNTex,     gPauseSpiritTitleJPNTex, gPauseShadowTitleJPNTex,
+        gPauseBotWTitleJPNTex, gPauseIceCavernTitleJPNTex,
+        // LANGUAGE_CHI
+        gPauseDekuTitleCHITex, gPauseDodongoTitleCHITex,   gPauseJabuTitleCHITex,   gPauseForestTitleCHITex,
+        gPauseFireTitleCHITex, gPauseWaterTitleCHITex,     gPauseSpiritTitleCHITex, gPauseShadowTitleCHITex,
+        gPauseBotWTitleCHITex, gPauseIceCavernTitleCHITex,
+    };
+static void* qmFloorIconTexs[] = {
+        gDungeonMapBlankFloorButtonTex, gDungeonMap8FButtonTex, gDungeonMap7FButtonTex, gDungeonMap6FButtonTex,
+        gDungeonMap5FButtonTex,         gDungeonMap4FButtonTex, gDungeonMap3FButtonTex, gDungeonMap2FButtonTex,
+        gDungeonMap1FButtonTex,         gDungeonMapB1ButtonTex, gDungeonMapB2ButtonTex, gDungeonMapB3ButtonTex,
+        gDungeonMapB4ButtonTex,         gDungeonMapB5ButtonTex, gDungeonMapB6ButtonTex, gDungeonMapB7ButtonTex,
+        gDungeonMapB8ButtonTex,
+    };
+static void* qmDungeonItemTexs[] = {
+        gQuestIconDungeonBossKeyTex,
+        gQuestIconDungeonCompassTex,
+        gQuestIconDungeonMapTex,
+    };
+extern int QuickMenu_MapAvailable(void),QuickMenu_MapFocus(void),QuickMenu_MapFloor(void),QuickMenu_MapSide(void),QuickMenu_MapItem(void),QuickMenu_MapFloorVisible(int f);
+extern float QuickMenu_MapBlend(void);
+extern void QuickMenu_BlurLayer(PlayState* play,float factor);
+extern PauseMapMarksData gPauseMapMarkDataTable[],gPauseMapMarkDataTableMasterQuest[];
+static Gfx* QM_MapSolid(PlayState* play,Gfx* dl,float x,float y,float w,float h,int r,int g,int b,int alpha){
+    int i;Vtx* v=Graph_Alloc(play->state.gfxCtx,4*sizeof(Vtx));
+    for(i=0;i<4;i++)QM_Vertex(v+i,x+((i==1||i==2)?w:0),y+(i>=2?h:0),0,0,r,g,b,alpha);
+    dl=QM_ShapeMode(dl);gSPVertex(dl++,v,4,0);gSP1Quadrangle(dl++,0,1,2,3,0);return dl;
+}
+static Gfx* QM_MapFrame(PlayState* play,Gfx* dl,float x,float y,float w,float h,int alpha){
+    dl=QM_MapSolid(play,dl,x,y,w,1,244,211,125,alpha);
+    dl=QM_MapSolid(play,dl,x,y+h-1,w,1,244,211,125,alpha);
+    dl=QM_MapSolid(play,dl,x,y,1,h,244,211,125,alpha);
+    return QM_MapSolid(play,dl,x+w-1,y,1,h,244,211,125,alpha);
+}
+/* Palette is built independently from native visited-room flags. No pause
+ * context mutation, no map loader ownership or texture buffer frees. */
+static void QM_MapPalette(PlayState* play,int m,int f,u8* palette){
+    int i,room,k;memset(palette,0,32);
+    if(CHECK_DUNGEON_ITEM(DUNGEON_MAP,m))palette[31]=1;
+    for(i=0;i<gMapData->maxPaletteCount[m] && i<14;i++){
+        room=gMapData->paletteRoom[m][f][i];
+        if(room<0 || room>=32 || !(gSaveContext.sceneFlags[m].rooms & gBitFlags[room]))continue;
+        k=gMapData->roomPalette[m][room];if(k<0 || k>=16)continue;
+        palette[2*k]=2;palette[2*k+1]=0xBF;
+    }
+    if(f==VREG(30) && play->interfaceCtx.mapRoomNum>=0 && play->interfaceCtx.mapRoomNum<32){
+        k=gMapData->roomPalette[m][play->interfaceCtx.mapRoomNum];
+        if(k>=0 && k<14){palette[2*k]=5;palette[2*k+1]=0xF9;}
+    }
+}
+static void QM_DrawDungeon(PlayState* play,float blend){
+    int m=gSaveContext.mapIndex,f=QuickMenu_MapFloor(),i,j,idx,lang=gSaveContext.language,rows=0,row=0;
+    int fade=(int)(255.0f*QuickMenu_GetCenterAnimation()),a=(int)(fade*(0.45f+0.55f*blend));
+    float scale=QM_CFG("MapSize",80,40,120)*0.01f*(0.94f+0.06f*blend);
+    float x=QM_CFG("MapX",160,110,210),y=QM_CFG("MapY",120,85,155),mapX=-43.0f,mapY=-43.0f;
+    float left=OTRGetRectDimensionFromLeftEdge(0)+4,right=OTRGetRectDimensionFromRightEdge(320)-4;
+    Gfx* dl;u8* palette;PauseMapMarkData* marks;
+    if(!QuickMenu_MapAvailable() || m<0 || m>=10 || f<0 || f>=8 || !gMapData || fade<=0)return;
+    idx=gMapData->dgnMinimapTexIndexBase[m]+gMapData->floorTexIndexOffset[m][f];
+    if(idx<0 || idx+1>=ARRAY_COUNT(qmDungeonTexs))return;
+    if(lang<0 || lang>=5)lang=0;
+    if(x<left+87*scale)x=left+87*scale;if(x>right-87*scale)x=right-87*scale;
+    if(y<4+76*scale)y=4+76*scale;if(y>236-76*scale)y=236-76*scale;
+    for(i=0;i<8;i++)if(QuickMenu_MapFloorVisible(i))rows++;
+    func_8008A994(&play->interfaceCtx);Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+    FrameInterpolation_RecordOpenChild("QuickMenuDungeon",0);
+    Matrix_Push();Matrix_Translate(x-160.0f,120.0f-y,0.0f,MTXMODE_NEW);Matrix_Scale(scale/16.0f,scale/16.0f,1.0f,MTXMODE_APPLY);
+    OPEN_DISPS(play->state.gfxCtx);dl=OVERLAY_DISP;
+    gSPMatrix(dl++,MATRIX_NEWMTX(play->state.gfxCtx),G_MTX_MODELVIEW|G_MTX_LOAD);
+    gDPSetAlphaCompare(dl++,G_AC_NONE);
+    dl=QM_MapSolid(play,dl,-86,-75,172,150,40,29,23,a*88/100);
+    dl=QM_MapFrame(play,dl,-86,-75,172,150,a*60/100);
+    dl=QM_MapSolid(play,dl,mapX-1,mapY-1,98,87,14,21,23,a);
+    gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
+    gDPSetPrimColor(dl++,0,0,255,245,219,a);
+    dl=QM_IA8(play,dl,qmDungeonTitleTexs[m+10*lang],96,16,-48,-69,96,16);
+    /* Floors compacted to only eligible native floor IDs, Link marker at actual floor. */
+    for(i=0;i<8;i++)if(QuickMenu_MapFloorVisible(i)){
+        int fid=gMapData->floorID[m][i];float yy=-((float)rows*16.0f)/2.0f+row*16.0f+3.0f;row++;
+        if(fid<0 || fid>=ARRAY_COUNT(qmFloorIconTexs))continue;
+        gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
+        gDPSetPrimColor(dl++,0,0,i==f?150:255,i==f?150:255,i==f?255:200,a);
+        dl=QM_IA8(play,dl,qmFloorIconTexs[fid],24,16,-68,yy,22,14);
+        if(i==VREG(30)){
+            gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);gDPSetPrimColor(dl++,0,0,255,255,255,a);
+            gDPLoadTextureBlock(dl++,gDungeonMapLinkHeadTex,G_IM_FMT_RGBA,G_IM_SIZ_16b,16,16,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
+            dl=QM_Quad(play,dl,-83,yy,14,14,16,16);
+        }
+        if(QuickMenu_MapFocus() && !QuickMenu_MapSide() && f==i)dl=QM_MapFrame(play,dl,-69,yy-1,24,16,a);
+    }
+    palette=Graph_Alloc(play->state.gfxCtx,32);QM_MapPalette(play,m,f,palette);
+    gDPPipeSync(dl++);gDPSetTextureFilter(dl++,G_TF_POINT);gDPSetCombineMode(dl++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);gDPSetPrimColor(dl++,0,0,255,255,255,a);
+    gDPLoadTLUT_pal16(dl++,0,palette);gDPSetTextureLUT(dl++,G_TT_RGBA16);
+    for(i=0;i<2;i++){
+        int mirror=CVarGetInteger(CVAR_ENHANCEMENT("MirroredWorld"),0)!=0;Vtx* v=Graph_Alloc(play->state.gfxCtx,4*sizeof(Vtx));
+        float xx=mapX+(mirror?1-i:i)*48;int u0=mirror?48*32:0,u1=mirror?0:48*32;
+        gDPLoadTextureBlock_4b(dl++,qmDungeonTexs[idx+i],G_IM_FMT_CI,48,85,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
+        QM_Vertex(v,xx,mapY,u0,0,255,255,255,255);QM_Vertex(v+1,xx+48,mapY,u1,0,255,255,255,255);
+        QM_Vertex(v+2,xx+48,mapY+85,u1,85*32,255,255,255,255);QM_Vertex(v+3,xx,mapY+85,u0,85*32,255,255,255,255);
+        gSPVertex(dl++,v,4,0);gSP1Quadrangle(dl++,0,1,2,3,0);
+    }
+    gDPPipeSync(dl++);gDPSetTextureLUT(dl++,G_TT_NONE);gDPSetTextureFilter(dl++,G_TF_BILERP);
+    if(CHECK_DUNGEON_ITEM(DUNGEON_COMPASS,m)){
+        marks=(ResourceMgr_IsGameMasterQuest()?gPauseMapMarkDataTableMasterQuest:gPauseMapMarkDataTable)[idx>>1];
+        for(i=0;i<3 && marks[i].markType!=PAUSE_MAP_MARK_NONE;i++)for(j=0;j<marks[i].count && j<12;j++){
+            PauseMapMarkPoint* pt=&marks[i].points[j];float xx=pt->x,yy=7.0f-pt->y;
+            if(CVarGetInteger(CVAR_ENHANCEMENT("MirroredWorld"),0))xx=97.0f-xx;
+            if(xx<0 || xx>96 || yy<0 || yy>85)continue;
+            if(xx<4)xx=4;if(xx>92)xx=92;if(yy<4)yy=4;if(yy>81)yy=81;
+            if(marks[i].markType==PAUSE_MAP_MARK_CHEST){
+                if(pt->chestFlag>=0 && Flags_GetTreasure(play,pt->chestFlag))continue;
+                gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);gDPSetPrimColor(dl++,0,0,255,255,255,a);
+                gDPLoadTextureBlock(dl++,gMapChestIconTex,G_IM_FMT_RGBA,G_IM_SIZ_16b,8,8,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
+                dl=QM_Quad(play,dl,mapX+xx-4,mapY+yy-4,8,8,8,8);
+            }else if(marks[i].markType==PAUSE_MAP_MARK_BOSS){
+                gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);gDPSetPrimColor(dl++,0,0,255,255,255,a);
+                dl=QM_IA8(play,dl,(void*)gMapBossIconTex,8,8,mapX+xx-4,mapY+yy-4,8,8);
+            }
+        }
+    }
+    for(i=0;i<3;i++){
+        int item=2-i;float yy=-35+i*25.0f;
+        dl=QM_MapSolid(play,dl,57,yy,24,24,24,19,15,a*90/100);
+        if(CHECK_DUNGEON_ITEM(item,m)){
+            gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);gDPSetPrimColor(dl++,0,0,255,255,255,a);
+            gDPLoadTextureBlock(dl++,qmDungeonItemTexs[item],G_IM_FMT_RGBA,G_IM_SIZ_32b,24,24,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
+            dl=QM_Quad(play,dl,58,yy+1,22,22,24,24);
+        }
+        if(QuickMenu_MapFocus() && QuickMenu_MapSide() && QuickMenu_MapItem()==i)dl=QM_MapFrame(play,dl,56,yy-1,26,26,a);
+    }
+    OVERLAY_DISP=dl;CLOSE_DISPS(play->state.gfxCtx);Matrix_Pop();FrameInterpolation_RecordCloseChild();Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+}
+/* Composite the rear layer with the world before drawing the normal HUD.
+ * Cache the layer decision so the front pass cannot switch order mid-frame. */
+static float qmLayerBlend;
+void QuickMenu_DrawBackLayer(PlayState* play){
+    if(!QuickMenu_IsVisible() || !QuickMenu_MapAvailable())return;
+    qmLayerBlend=QuickMenu_MapBlend();
+    if(qmLayerBlend<0.5f)QM_DrawDungeon(play,qmLayerBlend);
+    else QM_DrawItems(play);
+    QuickMenu_BlurLayer(play,qmLayerBlend<0.5f?1.0f-qmLayerBlend:qmLayerBlend);
+}
+static void QuickMenu_Draw(PlayState* play){
+    if(!QuickMenu_IsVisible())return;
+    if(!QuickMenu_MapAvailable() || qmLayerBlend<0.5f)QM_DrawItems(play);
+    else QM_DrawDungeon(play,qmLayerBlend);
+}
+
 #undef QM_ARROW_SLOT
 #undef QM_ICON_MARGIN
 #undef QM_CFG
