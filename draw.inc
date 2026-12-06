@@ -587,12 +587,22 @@ static Gfx* QM_MapSolid(PlayState* play,Gfx* dl,float x,float y,float w,float h,
     for(i=0;i<4;i++)QM_Vertex(v+i,x+((i==1||i==2)?w:0),y+(i>=2?h:0),0,0,r,g,b,alpha);
     dl=QM_ShapeMode(dl);gSPVertex(dl++,v,4,0);gSP1Quadrangle(dl++,0,1,2,3,0);return dl;
 }
-static Gfx* QM_MapFrame(PlayState* play,Gfx* dl,float x,float y,float w,float h,int alpha){
-    dl=QM_MapSolid(play,dl,x,y,w,1,244,211,125,alpha);
-    dl=QM_MapSolid(play,dl,x,y+h-1,w,1,244,211,125,alpha);
-    dl=QM_MapSolid(play,dl,x,y,1,h,244,211,125,alpha);
-    return QM_MapSolid(play,dl,x+w-1,y,1,h,244,211,125,alpha);
+/* Original pause-menu four corner textures, fixed size, no floor enlargement. */
+static Gfx* QM_MapCursor(PlayState* play,Gfx* dl,float x,float y,float w,float h,int alpha){
+    static const void* tex[]={gPauseMenuCursorTopLeftTex,gPauseMenuCursorTopRightTex,
+        gPauseMenuCursorBottomLeftTex,gPauseMenuCursorBottomRightTex};
+    int i;const float s=8.0f;
+    gDPPipeSync(dl++);
+    gDPSetCombineLERP(dl++,PRIMITIVE,ENVIRONMENT,TEXEL0,ENVIRONMENT,TEXEL0,0,PRIMITIVE,0,
+        PRIMITIVE,ENVIRONMENT,TEXEL0,ENVIRONMENT,TEXEL0,0,PRIMITIVE,0);
+    gDPSetPrimColor(dl++,0,0,255,255,255,alpha);gDPSetEnvColor(dl++,0,0,0,255);
+    for(i=0;i<4;i++){
+        gDPLoadTextureBlock_4b(dl++,tex[i],G_IM_FMT_IA,16,16,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
+        dl=QM_Quad(play,dl,x+((i&1)?w-s:0),y+((i&2)?h-s:0),s,s,16,16);
+    }
+    return dl;
 }
+extern u8 gAreaGsFlags[];
 /* Palette is built independently from native visited-room flags. No pause
  * context mutation, no map loader ownership or texture buffer frees. */
 static void QM_MapPalette(PlayState* play,int m,int f,u8* palette){
@@ -629,12 +639,17 @@ static void QM_DrawDungeon(PlayState* play,float blend){
     OPEN_DISPS(play->state.gfxCtx);dl=OVERLAY_DISP;
     gSPMatrix(dl++,MATRIX_NEWMTX(play->state.gfxCtx),G_MTX_MODELVIEW|G_MTX_LOAD);
     gDPSetAlphaCompare(dl++,G_AC_NONE);
-    dl=QM_MapSolid(play,dl,-86,-75,172,150,40,29,23,a*88/100);
-    dl=QM_MapFrame(play,dl,-86,-75,172,150,a*60/100);
-    dl=QM_MapSolid(play,dl,mapX-1,mapY-1,98,87,14,21,23,a);
+    /* Only the map viewport has a tint; independent opacity, no outer panel. */
+    dl=QM_MapSolid(play,dl,mapX-1,mapY-1,98,87,10,16,22,a*QM_CFG("MapOpacity",20,0,100)/100);
     gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
-    gDPSetPrimColor(dl++,0,0,255,245,219,a);
-    dl=QM_IA8(play,dl,qmDungeonTitleTexs[m+10*lang],96,16,-48,-69,96,16);
+    gDPSetPrimColor(dl++,0,0,255,255,255,a);
+    /* Title and completion emblem float just above the map viewport. */
+    dl=QM_IA8(play,dl,qmDungeonTitleTexs[m+10*lang],96,16,mapX+96-76,mapY-16,76,12.6667f);
+    if(GET_GS_FLAGS(m)==gAreaGsFlags[m]){
+        gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);gDPSetPrimColor(dl++,0,0,255,255,255,a);
+        gDPLoadTextureBlock(dl++,gQuestIconGoldSkulltulaTex,G_IM_FMT_RGBA,G_IM_SIZ_32b,24,24,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
+        dl=QM_Quad(play,dl,mapX-1,mapY-18,15,15,24,24);
+    }
     /* Floors compacted to only eligible native floor IDs, Link marker at actual floor. */
     for(i=0;i<8;i++)if(QuickMenu_MapFloorVisible(i)){
         int fid=gMapData->floorID[m][i];float yy=-((float)rows*16.0f)/2.0f+row*16.0f+3.0f;row++;
@@ -647,7 +662,7 @@ static void QM_DrawDungeon(PlayState* play,float blend){
             gDPLoadTextureBlock(dl++,gDungeonMapLinkHeadTex,G_IM_FMT_RGBA,G_IM_SIZ_16b,16,16,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
             dl=QM_Quad(play,dl,-83,yy,14,14,16,16);
         }
-        if(QuickMenu_MapFocus() && !QuickMenu_MapSide() && f==i)dl=QM_MapFrame(play,dl,-69,yy-1,24,16,a);
+        if(QuickMenu_MapFocus() && !QuickMenu_MapSide() && f==i)dl=QM_MapCursor(play,dl,-70,yy-2,26,18,a);
     }
     palette=Graph_Alloc(play->state.gfxCtx,32);QM_MapPalette(play,m,f,palette);
     gDPPipeSync(dl++);gDPSetTextureFilter(dl++,G_TF_POINT);gDPSetCombineMode(dl++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);gDPSetPrimColor(dl++,0,0,255,255,255,a);
@@ -681,13 +696,12 @@ static void QM_DrawDungeon(PlayState* play,float blend){
     }
     for(i=0;i<3;i++){
         int item=2-i;float yy=-35+i*25.0f;
-        dl=QM_MapSolid(play,dl,57,yy,24,24,24,19,15,a*90/100);
         if(CHECK_DUNGEON_ITEM(item,m)){
             gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);gDPSetPrimColor(dl++,0,0,255,255,255,a);
             gDPLoadTextureBlock(dl++,qmDungeonItemTexs[item],G_IM_FMT_RGBA,G_IM_SIZ_32b,24,24,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
             dl=QM_Quad(play,dl,58,yy+1,22,22,24,24);
         }
-        if(QuickMenu_MapFocus() && QuickMenu_MapSide() && QuickMenu_MapItem()==i)dl=QM_MapFrame(play,dl,56,yy-1,26,26,a);
+        if(QuickMenu_MapFocus() && QuickMenu_MapSide() && QuickMenu_MapItem()==i)dl=QM_MapCursor(play,dl,55,yy-2,28,28,a);
     }
     OVERLAY_DISP=dl;CLOSE_DISPS(play->state.gfxCtx);Matrix_Pop();FrameInterpolation_RecordCloseChild();Gfx_SetupDL_39Overlay(play->state.gfxCtx);
 }

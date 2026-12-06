@@ -1,4 +1,4 @@
-/* QuickMenu v0.8: direction 0 up, 1 right, 2 down, 3 left. */
+/* QuickMenu v0.8.3: direction 0 up, 1 right, 2 down, 3 left. */
 extern int QuickMenu_R3Down(void), QuickMenu_ButtonDown(int key);
 static int qmMapFocus,qmMapFloor,qmMapSide,qmMapItem,qmPreviousMap,qmMapAvailable,qmSession;
 static float qmMapFrom;
@@ -104,7 +104,7 @@ static void QM_Add(int d,int item,int slot,int type,int value) {
     qmEntries[d][n].item=item; qmEntries[d][n].slot=slot; qmEntries[d][n].type=type; qmEntries[d][n].value=value; qmCount[d]++;
 }
 static void QM_Refresh(void) {
-    static const int rightSlots[]={SLOT_STICK,SLOT_SLINGSHOT,SLOT_BOW,SLOT_BOMB,SLOT_HOOKSHOT,SLOT_NUT,SLOT_HAMMER,SLOT_BEAN,SLOT_BOTTLE_1,SLOT_BOTTLE_2,SLOT_BOTTLE_3,SLOT_BOTTLE_4,SLOT_TRADE_ADULT};
+    static const int rightSlots[]={SLOT_STICK,SLOT_SLINGSHOT,SLOT_BOOMERANG,SLOT_BOW,SLOT_BOMB,SLOT_BOMBCHU,SLOT_HOOKSHOT,SLOT_NUT,SLOT_HAMMER,SLOT_BEAN,SLOT_BOTTLE_1,SLOT_BOTTLE_2,SLOT_BOTTLE_3,SLOT_BOTTLE_4,SLOT_TRADE_ADULT};
     static const int leftSlots[]={SLOT_DINS_FIRE,SLOT_FARORES_WIND,SLOT_NAYRUS_LOVE};
     int t,v,s,item,d,i; for(d=0;d<4;d++)qmCount[d]=0;
     for(t=0;t<4;t++)for(v=1;v<=3;v++) {
@@ -395,7 +395,7 @@ static int QM_Tick(PlayState* play) {
     if(!p || gSaveContext.gameMode!=GAMEMODE_NORMAL || play->pauseCtx.state || play->pauseCtx.debugState || play->msgCtx.msgMode!=MSGMODE_NONE || Play_InCsMode(play) || play->transitionTrigger!=TRANS_TRIGGER_OFF || play->transitionMode!=TRANS_MODE_OFF || play->gameOverCtx.state!=GAMEOVER_INACTIVE || (p->stateFlags2 & PLAYER_STATE2_OCARINA_PLAYING) || (p->stateFlags1 & (PLAYER_STATE1_DEAD|PLAYER_STATE1_GETTING_ITEM|PLAYER_STATE1_START_CHANGING_HELD_ITEM))) {QM_ClearAnimation();qmMapFocus=0;qmMapFrom=0;return 0;}
     QM_Animate();
     if(mapEdge && qmMapAvailable && qmOpen && !edge){QM_MapSwitch(!qmMapFocus);return 1;}
-    if(edge || (mapEdge && qmMapAvailable && !qmOpen)){
+    if(edge){
         if(qmOpen){if(qmScrollMode)QM_AxisRelease(QuickMenu_NowMs(),QM_RepeatMs());QM_Transition(0);QM_Sound(NA_SE_SY_WIN_CLOSE);return 1;}
         if(!qmVisible){QM_ClearFeedback();QM_Refresh();QM_Restore();qmSession++;
             qmMapFocus=0;qmMapFrom=0;qmMapStart=QuickMenu_NowMs();qmMapSide=qmMapItem=0;
@@ -405,7 +405,7 @@ static int QM_Tick(PlayState* play) {
             qmWrapMode=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.WrapItems"),0)!=0;
             if(qmScrollMode)QM_AxisInit();
         }
-        QM_Transition(1);QM_Sound(NA_SE_SY_WIN_OPEN);if(mapEdge && qmMapAvailable && !edge)QM_MapSwitch(1);else if(qmMapFocus)QM_MapSwitch(0);qmStick=-1;qmRepeatDue=0;qmRepeatInterval=0;return 1;
+        QM_Transition(1);QM_Sound(NA_SE_SY_WIN_OPEN);qmMapFocus=0;qmMapFrom=0;qmMapStart=QuickMenu_NowMs();qmStick=-1;qmRepeatDue=0;qmRepeatInterval=0;return 1;
     }
     if(!qmOpen)return qmVisible;
     if(in->press.button & BTN_B){if(qmScrollMode)QM_AxisRelease(QuickMenu_NowMs(),QM_RepeatMs());QM_Transition(0);QM_Sound(NA_SE_SY_WIN_CLOSE);return 1;}

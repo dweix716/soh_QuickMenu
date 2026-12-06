@@ -1,3 +1,11 @@
+QuickMenu V0.8.3 — inventory-slot-fix
+补入右侧 SLOT_BOOMERANG（童年）及 SLOT_BOMBCHU（两年龄），沿用原版年龄判断、持有判断、绑定和弹药显示。其余 V0.8.1 行为不变。
+
+QuickMenu V0.8.1 — frameless-map-native-cursor-menu-only-switch
+基于 V0.8：取消地图外围底板、边框及右侧物品底框；原生标题和黄金蜘蛛完成标志移至地图上方两角；原生四角选择纹理，楼层图标不放大；新增 MapOpacity（0–100%，默认20%），仅影响地图底色。沿用原版 GET_GS_FLAGS 与 gAreaGsFlags 的完成判断。全部旧设置及默认值保留。L3 仅在菜单打开后切换，重新打开始终为道具层。闪烁未复现，虚化流程未改。
+本版验证以实际补丁应用和静态检查为限，完整 Windows 编译及实机效果待验证。
+
+以下为 V0.8 基线说明：
 QuickMenu V0.8 — classic-scroll-dungeon-map
 基线：V0.7.1 linked-scroll-range-readout / Shipwright-CN 9749ffb8a31b5cd61f754f3aea564192e52565c6。
 
@@ -6,8 +14,8 @@ QuickMenu V0.8 — classic-scroll-dungeon-map
 - Center Scroll：保持 V0.7.1 的双轴、循环/非循环、装备反馈与绑定反馈。
 - 童年交易槽：从 ITEM_WEIRD_EGG 到 ITEM_MASK_TRUTH（排除售罄占位符）；成年交易槽：从 ITEM_POCKET_EGG 到 ITEM_CLAIM_CHECK。只显示当前持有且符合游戏年龄条件的实际交易道具。童年左、成年右。
 - Dungeon Map：复用原生十个具有楼层地图资源的地牢、对应八个 BOSS 场景的数据，世界地图及不具备原生楼层图资源的区域不显示。原生楼层纹理、语言标题、楼层按钮、林克头像、指南针/地图/BOSS钥匙、原版或 MQ 的地图标记；地图及指南针解锁条件读取当前存档。独立地图浏览状态，不改动原版暂停菜单选择状态、真实楼层或 R_MAP_TEX_INDEX。HD 纹理的调色板/替代资源效果仍需实机验证。
-- 地图与道具双层：后层先合成到场景并使用原有九点 framebuffer blur，随后绘制正常 HUD 和清晰的前层。200ms 层级切换，使用原版页面切换音效。地图在背景时略微缩小及变淡，焦点切换时道具选择状态保留。地图获得焦点后禁用装备、绑定，左摇杆只操作地图。地图开关关闭或场景不支持时地图快捷键不触发地图功能。地图快捷键可直接打开地图。
-- 新增六个设置项：Dungeon map (On), Map size (80%, 40–120%), Map X (160, 110–210), Map Y (120, 85–155), open/close shortcut (R3), map shortcut (L3)。快捷键通过现有 SDL 控制器按键读取，另支持游戏映射的 Z。L/R 为肩键，Back/Select 为独立按钮；如果两个快捷键设置相同，设置回调将另一个改为不同的默认键；手动编辑配置造成相同值时，运行时禁用地图键避免双触发。自定义按键可能占用原有游戏功能，建议优先 R3/L3。
+- 地图与道具双层：后层先合成到场景并使用原有九点 framebuffer blur，随后绘制正常 HUD 和清晰的前层。200ms 层级切换，使用原版页面切换音效。地图在背景时略微缩小及变淡，焦点切换时道具选择状态保留。地图获得焦点后禁用装备、绑定，左摇杆只操作地图。地图开关关闭或场景不支持时地图快捷键不触发地图功能。地图快捷键仅在快捷菜单已打开时切换图层；每次呼出默认道具层。
+- 新增六个设置项：Dungeon map (On), Map size (80%, 40–120%), Map X (160, 110–210), Map Y (120, 85–155), open/close shortcut (R3), map layer switch (L3)。快捷键通过现有 SDL 控制器按键读取，另支持游戏映射的 Z。L/R 为肩键，Back/Select 为独立按钮；如果两个快捷键设置相同，设置回调将另一个改为不同的默认键；手动编辑配置造成相同值时，运行时禁用地图键避免双触发。自定义按键可能占用原有游戏功能，建议优先 R3/L3。
 - 原有 V0.7.1 设置与配置键保留。滚动时间 2×选择间隔，显示范围 100–1000ms。地图设置独立。
 
 验证：
@@ -16,4 +24,6 @@ QuickMenu V0.8 — classic-scroll-dungeon-map
 - 68个地图半幅纹理、50个语言标题、17个楼层纹理及3个物品纹理均核对原生头文件。
 - Windows 完整编译、真实手柄、实际渲染、高清材质/MQ 和 framebuffer 层切换仍待验证。地图房间高亮采用独立 CI4 调色板，与原暂停菜单的 HD 混合纹理实现不完全相同。
 
-安装：将本包六个文件上传到 GitHub 仓库根目录覆盖同名文件。将 build_v0.8.yml 内容替换 .github/workflows/build.yml（若已使用 V0.7.1 动态产物校验工作流，内容相同，可继续使用）。提交后使用 Run workflow 启动 main 分支的新任务，默认不勾选 clean。产物 soh_QuickMenu_v0.8.exe 与 BUILD_INFO.txt，工作流按实际版本自动命名并校验文件大小、SHA256 和提交号。保留 V0.7.1、原 soh.exe 与存档备份。
+安装：将本包六个文件上传到 GitHub 仓库根目录覆盖同名文件。将 现有动态版本识别 build.yml 内容替换 .github/workflows/build.yml（若已使用 V0.7.1 动态产物校验工作流，内容相同，可继续使用）。提交后使用 Run workflow 启动 main 分支的新任务，默认不勾选 clean。产物 soh_QuickMenu_v0.8.1.exe 与 BUILD_INFO.txt，工作流按实际版本自动命名并校验文件大小、SHA256 和提交号。保留 V0.7.1、原 soh.exe 与存档备份。
+
+V0.8.3 排序调整：回旋镖紧随弹弓，炸弹鼠紧随炸弹。其他功能不变。
