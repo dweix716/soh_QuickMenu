@@ -1,4 +1,4 @@
-/* QuickMenu v0.8.4: direction 0 up, 1 right, 2 down, 3 left. */
+/* QuickMenu v0.8.5: direction 0 up, 1 right, 2 down, 3 left. */
 extern int QuickMenu_R3Down(void), QuickMenu_ButtonDown(int key);
 static int qmMapFocus,qmMapFloor,qmMapSide,qmMapItem,qmPreviousMap,qmMapAvailable,qmSession;
 static float qmMapFrom;
@@ -449,45 +449,67 @@ int QuickMenu_GetIndex(void){return qmIndex;}
 int QuickMenu_GetCenter(void){return QuickMenu_GetItem(qmLastDir,qmLastIndex);}
 void QuickMenu_Reset(void){QM_ClearFeedback();QM_ClearAnimation();qmMapAvailable=qmMapFocus=0;qmMapFrom=0;qmSession++;qmPreviousR3=QuickMenu_ButtonDown(QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.MenuButton"),0,0,9));qmPreviousMap=QuickMenu_ButtonDown(QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.MapButton"),1,0,9));}
 
-/* Cache only an opaque, fully settled rear composite. The normal HUD and
- * foreground are never captured. Dedicated buffers are allocated with the
- * engine's native resize-aware framebuffer API, not borrowed from pause or motion blur. */
-extern s32 gQuickMenuSourceFB,gQuickMenuCacheFB;
+/* V0.8.5: one native world snapshot, one world-only blur, two independent
+ * rear composites. Never use a copy until the renderer confirms completion.
+ * All three composites are derived from the same unscaled world snapshot. */
+extern s32 gQuickMenuSourceFB,gQuickMenuCacheFB,gQuickMenuMapCacheFB,gQuickMenuItemsCacheFB,gQuickMenuStageFB;
+extern void FB_QuickMenuBlur(Gfx** gfxp,s32 fb,int strength);
+extern void QuickMenu_DrawRearSnapshot(PlayState* play,int role);
+extern int QuickMenu_RearItemsSettled(void);
 typedef struct {
-    int session,w,h,left,right,msaa,strength,rear,alt,mirror,language,floor,mapSize,mapX,mapY,mapOpacity;
+    int session,w,h,left,right,msaa,strength,alt,mirror,scene;
+    int floor,language,mapSize,mapX,mapY,mapOpacity,mapIndex,mapRoom,mapItems,mq;
+    u32 visitedRooms,visitedFloors,treasure;
     int iconSize,centerSize,gap,x,y,count,arrow,ammo,key,repeat,scroll,wrap;
+    int dir,index,lastDir,lastIndex,axis,target[2],dpad;
+    u32 itemsRevision;
 } QM_BlurKey;
-static QM_BlurKey qmCachedKey;
-static u8 qmCacheCopied;
-static int qmCachePending;
-static u32 qmCacheSince;
-static QM_BlurKey qmCandidateKey;
-static int qmCandidateValid;
-static void QM_InvalidateBlur(void){qmCachePending=0;qmCacheCopied=0;qmCandidateValid=0;}
+typedef struct { QM_BlurKey key; u8 copied; int requested; } QM_BlurCache;
+/* Roles: 0 world only, 1 world + rear map, 2 world + rear items. */
+static QM_BlurCache qmRaw, qmCaches[3], qmStage;
+static int qmStageRole=-1;
+static void QM_InvalidateBlur(void){
+    int i;qmRaw.requested=qmRaw.copied=0;qmStage.requested=qmStage.copied=0;qmStageRole=-1;
+    for(i=0;i<3;i++){qmCaches[i].requested=0;qmCaches[i].copied=0;}
+}
 static int QM_BlurStrength(void){return QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.Blur"),2,0,4);}
-static int QM_BuildBlurKey(QM_BlurKey* k,float factor){
-    int d,j;
+static s32 QM_CacheFB(int role){return role==0?gQuickMenuCacheFB:role==1?gQuickMenuMapCacheFB:gQuickMenuItemsCacheFB;}
+static u32 QM_ItemRevision(void){
+    u32 hash=2166136261u;int d,j,k,item;
+#define QM_HASH(v) (hash=(hash^(u32)(v))*16777619u)
+    for(d=0;d<4;d++){
+        QM_HASH(qmCount[d]);
+        for(j=0;j<qmCount[d];j++){
+            item=qmEntries[d][j].item;QM_HASH(item);QM_HASH(qmEntries[d][j].slot);QM_HASH(QuickMenu_IsEquipped(d,j));
+            switch(item){case ITEM_STICK:case ITEM_NUT:case ITEM_BOMB:case ITEM_BOW:case ITEM_SLINGSHOT:case ITEM_BOMBCHU:case ITEM_BEAN:QM_HASH(AMMO(item));break;default:break;}
+        }
+    }
+    for(k=0;k<7;k++){QM_HASH(gSaveContext.equips.buttonItems[k+1]);QM_HASH(gSaveContext.equips.cButtonSlots[k]);}
+#undef QM_HASH
+    return hash;
+}
+static int QM_BuildBlurKey(QM_BlurKey* k,int role,PlayState* play){
     memset(k,0,sizeof(*k));
-    if(!qmVisible || !qmOpen || qmBlurValue<1.0f || factor<1.0f || !QM_BlurStrength() ||
-        gQuickMenuSourceFB<0 || gQuickMenuCacheFB<0)return 0;
+    if(!qmVisible || !QM_BlurStrength() || gQuickMenuSourceFB<0 || QM_CacheFB(role)<0 || (role && gQuickMenuStageFB<0))return 0;
     k->session=qmSession;k->w=OTRGetGameRenderWidth();k->h=OTRGetGameRenderHeight();
-    if(k->w<32 || k->h<32)return 0;
+    if(k->w<32 || k->h<32 || k->w>32767 || k->h>32767)return 0;
     k->left=OTRGetRectDimensionFromLeftEdge(0);k->right=OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH);
-    k->msaa=CVarGetInteger(CVAR_SETTING("MSAAValue"),1);
+    k->msaa=CVarGetInteger(CVAR_SETTING("MSAAValue"),1);k->scene=play->sceneNum;
     k->strength=QM_BlurStrength();k->alt=ResourceMgr_IsAltAssetsEnabled();
     k->mirror=CVarGetInteger(CVAR_ENHANCEMENT("MirroredWorld"),0);
-    k->rear=qmMapAvailable?(qmMapFocus?2:1):0;
-    if(k->rear==1){
-        if(qmCenterValue<1.0f)return 0;
-        k->floor=qmMapFloor;k->language=gSaveContext.language;
+    if(role==1){
+        int m=gSaveContext.mapIndex;
+        if(!qmMapAvailable || m<0 || m>=10)return 0;
+        k->floor=qmMapFloor;k->language=gSaveContext.language;k->mapIndex=m;k->mapRoom=play->interfaceCtx.mapRoomNum;
+        k->mapItems=gSaveContext.inventory.dungeonItems[m];k->mq=ResourceMgr_IsGameMasterQuest();
+        k->visitedRooms=gSaveContext.sceneFlags[m].rooms;k->visitedFloors=gSaveContext.sceneFlags[m].floors;
+        k->treasure=play->actorCtx.flags.chest;
         k->mapSize=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.MapSize"),80);
         k->mapX=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.MapX"),160);
         k->mapY=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.MapY"),120);
         k->mapOpacity=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.MapOpacity"),20);
-    }else if(k->rear==2){
-        /* Wait for the rear icons, their scrolling and equip/bind feedback to settle. */
-        if(!qmReady || qmCenterValue<1.0f || (u32)(QuickMenu_NowMs()-qmMapStart)<(u32)(QM_RepeatMs()*2+250))return 0;
-        for(d=0;d<4;d++)for(j=0;j<qmAnimCap[d];j++)if(qmAnimValue[d][j]<1.0f)return 0;
+    }else if(role==2){
+        if(!qmMapAvailable)return 0;
         k->iconSize=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.IconSize"),24);
         k->centerSize=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.CenterSize"),32);
         k->gap=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.Gap"),8);
@@ -498,77 +520,129 @@ static int QM_BuildBlurKey(QM_BlurKey* k,float factor){
         k->ammo=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.AmmoSize"),6);
         k->key=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.KeySize"),12);
         k->repeat=QM_RepeatMs();k->scroll=qmScrollMode;k->wrap=qmWrapMode;
+        k->dir=qmDir;k->index=qmIndex;k->lastDir=qmLastDir;k->lastIndex=qmLastIndex;
+        k->axis=qmAxis;k->target[0]=qmAxisTarget[0];k->target[1]=qmAxisTarget[1];
+        k->dpad=CVarGetInteger(CVAR_ENHANCEMENT("DpadEquips"),0);k->itemsRevision=QM_ItemRevision();
     }
     return 1;
 }
-/* Returns true only after the renderer has actually copied the composite.
- * Call BEFORE rendering the rear layer so cached geometry is not redrawn. */
-int QuickMenu_TryCachedBlur(PlayState* play,float factor){
-    QM_BlurKey k;Gfx* gfx;
-    QM_Animate();
-    if(!QM_BuildBlurKey(&k,factor)){QM_InvalidateBlur();return 0;}
-    if(!qmCachePending || memcmp(&k,&qmCachedKey,sizeof(k))!=0 || !qmCacheCopied)return 0;
-    OPEN_DISPS(play->state.gfxCtx);
-    gfx=OVERLAY_DISP;
-    FB_DrawFromFramebuffer(&gfx,gQuickMenuCacheFB,255);
-    OVERLAY_DISP=gfx;
-    CLOSE_DISPS(play->state.gfxCtx);
-    Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+static int QM_KeySame(const QM_BlurKey* a,const QM_BlurKey* b){return memcmp(a,b,sizeof(*a))==0;}
+static int QM_CacheValid(PlayState* play,int role){
+    QM_BlurKey k;QM_BlurCache* c=&qmCaches[role];
+    return c->requested && c->copied && QM_BuildBlurKey(&k,role,play) && QM_KeySame(&k,&c->key);
+}
+static void QM_DrawFB(PlayState* play,s32 fb,int alpha){
+    Gfx* gfx;if(alpha<=0)return;
+    OPEN_DISPS(play->state.gfxCtx);gfx=OVERLAY_DISP;
+    gDPPipeSync(gfx++);gSPGrayscale(gfx++,false);
+    FB_DrawFromFramebuffer(&gfx,fb,(u8)alpha);
+    gDPPipeSync(gfx++);
+    OVERLAY_DISP=gfx;CLOSE_DISPS(play->state.gfxCtx);Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+}
+static void QM_CaptureFB(PlayState* play,s32 fb,QM_BlurCache* cache,const QM_BlurKey* key){
+    Gfx* gfx;
+    cache->key=*key;cache->copied=0;cache->requested=1;
+    OPEN_DISPS(play->state.gfxCtx);gfx=OVERLAY_DISP;
+    gDPPipeSync(gfx++);
+    /* Capture only once per request, including interpolated frames. */
+    FB_CopyToFramebuffer(&gfx,0,fb,true,&cache->copied);
+    OVERLAY_DISP=gfx;CLOSE_DISPS(play->state.gfxCtx);Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+}
+static void QM_BuildFB(PlayState* play,s32 source,int role,const QM_BlurKey* key){
+    Gfx* gfx;
+    OPEN_DISPS(play->state.gfxCtx);gfx=OVERLAY_DISP;
+    FB_QuickMenuBlur(&gfx,source,key->strength);
+    OVERLAY_DISP=gfx;CLOSE_DISPS(play->state.gfxCtx);Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+    QM_CaptureFB(play,QM_CacheFB(role),&qmCaches[role],key);
+}
+static int QM_CanCaptureRear(int role){
+    int d,j;u32 now=QuickMenu_NowMs();
+    if(!qmOpen || qmCenterValue<1.0f || qmBlurValue<1.0f || !qmReady)return 0;
+    if(role==1)return 1;
+    if(!qmMapFocus && qmStick>=0)return 0;
+    for(d=0;d<4;d++)for(j=0;j<qmAnimCap[d];j++)if(qmAnimValue[d][j]<1.0f)return 0;
+    for(d=0;d<4;d++)for(j=0;j<qmCount[d];j++){
+        if(QuickMenu_GetEquipFeedback(d,j)>0.0f || QuickMenu_GetBindFeedback(qmEntries[d][j].slot)>0.0f)return 0;
+    }
+    if(qmScrollMode){
+        for(d=0;d<2;d++)if(fabsf(QM_AxisSample(d,now,NULL)-qmAxisTarget[d])>0.001f)return 0;
+    }else if(!QuickMenu_RearItemsSettled())return 0;
     return 1;
 }
-/* Use the original engine's framebuffer copy setup and full-image coordinate
- * convention. Each shifted tap rebinds the source texture; no stale tile,
- * depth, culling or matrix state inherited from the dungeon map. */
-void QuickMenu_BlurLayer(PlayState* play,float factor) {
-    int strength=QM_BlurStrength();
-    int w=OTRGetGameRenderWidth(),h=OTRGetGameRenderHeight(),r,i,dx,dy,cacheReady=0;
-    static const int ox[]={0,-1,1,0,0,-1,1,-1,1};
-    static const int oy[]={0,0,0,-1,1,-1,-1,1,1};
-    Gfx* gfx;QM_BlurKey key;
+/* Draw the immutable world plus at most one cached rear layer at its
+ * original size. Fade via the world-only cache at the midpoint. Never
+ * blend two independently sampled scene sizes or draw an unconfirmed copy. */
+static int QM_ShowBlur(PlayState* play,int role,float mix,int alpha){
+    int valid=role>0 && QM_CacheValid(play,role);
+    if(alpha<255)QM_DrawFB(play,gQuickMenuSourceFB,255);
+    if(valid && mix>=1.0f){QM_DrawFB(play,QM_CacheFB(role),alpha);return role;}
+    QM_DrawFB(play,gQuickMenuCacheFB,alpha);
+    if(valid && mix>0.0f){QM_DrawFB(play,QM_CacheFB(role),(int)(alpha*mix+0.5f));return role;}
+    return role==0 || mix<=0.0f?role:-1;
+}
+/* All expensive jobs are outside the layer-switch animation. Warm both
+ * independent rear caches when possible. Content edits invalidate only
+ * their own role; changing focus alone does not change either key. */
+int QuickMenu_DrawBlurBackground(PlayState* play,int role,float mix,int switching){
+    QM_BlurKey world,job;int alpha,build=-1,other;
     QM_Animate();
-    if(!qmVisible || qmBlurValue<=0 || strength<=0 || w<32 || h<32 || gQuickMenuSourceFB<0 || factor<=0.0f){QM_InvalidateBlur();return;}
-    if(QM_BuildBlurKey(&key,factor)){
-        if(!qmCandidateValid || memcmp(&key,&qmCandidateKey,sizeof(key))!=0){
-            qmCandidateKey=key;qmCandidateValid=1;qmCacheSince=QuickMenu_NowMs();
+    if(!QM_BuildBlurKey(&world,0,play)){QM_InvalidateBlur();return -1;}
+    alpha=(int)(255.0f*qmBlurValue+0.5f);
+    if(!qmRaw.requested || !QM_KeySame(&qmRaw.key,&world)){
+        QM_InvalidateBlur();
+        if(qmOpen)QM_CaptureFB(play,gQuickMenuSourceFB,&qmRaw,&world);
+        return -1;
+    }
+    if(!qmRaw.copied){
+        if(qmOpen)QM_CaptureFB(play,gQuickMenuSourceFB,&qmRaw,&world);
+        return -1;
+    }
+    if(!QM_CacheValid(play,0)){
+        if(!qmOpen)return -1;
+        /* Build the world once at full strength. Keep the entry fade by
+         * laying the confirmed raw snapshot back over the new result. */
+        QM_BuildFB(play,gQuickMenuSourceFB,0,&world);
+        if(alpha<255)QM_DrawFB(play,gQuickMenuSourceFB,255-alpha);
+        return -1;
+    }
+    if(qmStageRole>0){
+        int pending=qmStageRole;
+        if(!QM_BuildBlurKey(&job,pending,play) || !QM_KeySame(&job,&qmStage.key)){
+            qmStageRole=-1;qmStage.requested=qmStage.copied=0;
+        }else if(!switching && qmOpen && qmStage.copied && QM_CanCaptureRear(pending)){
+            /* Sample only after the native renderer completed the previous
+             * frame's capture. The output is not sampled this frame. */
+            QM_BuildFB(play,gQuickMenuStageFB,pending,&job);
+            qmStageRole=-1;qmStage.requested=qmStage.copied=0;
+            if(pending==role && mix>=1.0f && alpha==255)return role;
+            return QM_ShowBlur(play,role,mix,alpha);
         }
-        cacheReady=key.rear!=2 || (u32)(QuickMenu_NowMs()-qmCacheSince)>=(u32)(QM_RepeatMs()*2);
-    }else QM_InvalidateBlur();
-    r=(int)((strength*h+120)/240*qmBlurValue*factor);if(r<1)r=1;
-    if(r>w/8)r=w/8;if(r>h/8)r=h/8;
-    OPEN_DISPS(play->state.gfxCtx);
-    gfx=OVERLAY_DISP;
-    FB_CopyToFramebuffer(&gfx,0,gQuickMenuSourceFB,false,NULL);
-    gDPPipeSync(gfx++);
-    /* Same base state as FB_DrawFromFramebuffer, with bilinear sampling. */
-    gDPSetOtherMode(gfx++,G_AD_NOISE | G_CD_NOISE | G_CK_NONE | G_TC_FILT | G_TF_BILERP | G_TT_NONE | G_TL_TILE | G_TD_CLAMP | G_TP_NONE | G_CYC_1CYCLE | G_PM_NPRIMITIVE,
-                    G_AC_NONE | G_ZS_PRIM | G_RM_CLD_SURF | G_RM_CLD_SURF2);
-    gSPClearGeometryMode(gfx++,G_CULL_BOTH | G_FOG | G_LIGHTING | G_TEXTURE_GEN | G_TEXTURE_GEN_LINEAR);
-    gSPSetGeometryMode(gfx++,G_ZBUFFER | G_SHADE | G_SHADING_SMOOTH);
-    gDPSetCombineLERP(gfx++,TEXEL0,0,ENVIRONMENT,0,0,0,0,ENVIRONMENT,TEXEL0,0,ENVIRONMENT,0,0,0,0,ENVIRONMENT);
-    gDPSetScissor(gfx++,G_SC_NON_INTERLACE,0,0,SCREEN_WIDTH,SCREEN_HEIGHT);
-    for(i=0;i<9;i++) {
-        dx=ox[i]*r;dy=oy[i]*r;
-        gDPPipeSync(gfx++);
-        gDPSetEnvColor(gfx++,255,255,255,i==0?255:(int)(255.0f*qmBlurValue*factor/(i+1)));
-        gDPSetTextureImageFB(gfx++,0,0,0,gQuickMenuSourceFB);
-        gDPImageRectangle(gfx++,OTRGetRectDimensionFromLeftEdge(0)*4,0,r+dx,r+dy,
-            OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH)*4,SCREEN_HEIGHT*4,w-r+dx,h-r+dy,
-            G_TX_RENDERTILE,w,h);
     }
-    gDPPipeSync(gfx++);
-    gDPSetEnvColor(gfx++,255,255,255,255);
-    if(cacheReady){
-        qmCachedKey=key;qmCacheCopied=0;qmCachePending=1;
-        FB_CopyToFramebuffer(&gfx,0,gQuickMenuCacheFB,false,&qmCacheCopied);
-    }else {qmCachePending=0;qmCacheCopied=0;}
-    OVERLAY_DISP=gfx;
-    CLOSE_DISPS(play->state.gfxCtx);
-    Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+    if(!switching && qmOpen && alpha==255 && role>0){
+        if(qmStageRole>0){
+            /* If a render frame was dropped, recapture, never read stale pixels. */
+            if(!qmStage.copied && QM_CanCaptureRear(qmStageRole))build=qmStageRole;
+        }else if(!QM_CacheValid(play,role) && QM_CanCaptureRear(role))build=role;
+        else{
+            other=role==1?2:1;
+            if(!QM_CacheValid(play,other) && QM_CanCaptureRear(other))build=other;
+        }
+    }
+    if(build>0 && QM_BuildBlurKey(&job,build,play)){
+        /* Recompose from the same raw snapshot (not the live interpolated
+         * world, and not the already blurred world). Capture before HUD.
+         * Restore the requested display below so the staging image is hidden. */
+        QM_DrawFB(play,gQuickMenuSourceFB,255);
+        QuickMenu_DrawRearSnapshot(play,build);
+        qmStageRole=build;
+        QM_CaptureFB(play,gQuickMenuStageFB,&qmStage,&job);
+    }
+    return QM_ShowBlur(play,role,mix,alpha);
 }
-
 extern void QuickMenu_DrawBackLayer(PlayState* play);
 static void QM_BlurScene(PlayState* play){
+    QM_Animate();
     if(!qmVisible){QM_InvalidateBlur();return;}
     if(qmMapAvailable)QuickMenu_DrawBackLayer(play);
-    else if(!QuickMenu_TryCachedBlur(play,1.0f))QuickMenu_BlurLayer(play,1.0f);
+    else QuickMenu_DrawBlurBackground(play,0,1.0f,0);
 }
