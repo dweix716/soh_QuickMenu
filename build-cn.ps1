@@ -1,10 +1,10 @@
 param([string]$WorkDir = "$PSScriptRoot\work-cn", [switch]$ReuseCache)
 $ErrorActionPreference = 'Stop'
-$version = 'v0.8.5.1'
+$version = 'v0.8.5.2'
 $commit = '9749ffb8a31b5cd61f754f3aea564192e52565c6'
 function Run-Native { param([string]$Command,[string[]]$Arguments) & $Command @Arguments; if ($LASTEXITCODE -ne 0) { throw "${Command} failed: $LASTEXITCODE" } }
 $WorkDir = [IO.Path]::GetFullPath($WorkDir)
-Write-Host "QuickMenu $version (fixed native sampling and independent rear caches) | upstream $commit | source $env:GITHUB_SHA"
+Write-Host "QuickMenu $version (exact QuickMenu viewport geometry and independent rear caches) | upstream $commit | source $env:GITHUB_SHA"
 if (-not (Select-String -LiteralPath "$PSScriptRoot\quickmenu.inc" -Pattern ('QuickMenu ' + [regex]::Escape($version) + ':') -Quiet)) { throw 'Incorrect QuickMenu source version' }
 if (Test-Path $WorkDir) {
     if (-not $ReuseCache -or -not (Test-Path "$WorkDir\.git")) { throw 'Existing work directory: use a new directory or explicitly enable cache reuse.' }

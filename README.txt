@@ -1,3 +1,12 @@
+QuickMenu V0.8.5.2 — precise framebuffer geometry
+基线：用户实测通过大部分功能的 V0.8.5.1。仅处理快捷菜单背景伸缩，不改原版菜单、地图选框、音频、布局、缓存策略或 OpenGL 后端已有补丁。
+原版全屏 framebuffer 绘制使用 floor/ceil 整像素扩边，16:9 时理论宽度 426.6667 变为 428，单次绘制可能产生 0.3125% 放大；缓存多次合成可能累积。不是已实测确认的唯一原因。
+本版所有快捷菜单快照、缓存及九点采样统一使用 FB_QuickMenuDraw/FB_QuickMenuTap。若实际锁定的渲染库含已知唯一矩形坐标锚点与有符号16位解码路径，启用专用矩形标记，直接在解释器中将横向边界映射为 -1/+1，偏移采样只平移，不缩放；其它正常矩形不受影响。若实际源码锚点不同，自动使用对称的四分之一像素舍入（不是静默忽略错误；构建日志明确显示 fallback），不发送专用标记。纵向维持 0..240，九点权重、半径、缓存和切换淡入淡出保持不变。
+构建日志：QuickMenu framebuffer geometry: exact normalized viewport 或 quarter-pixel fallback (renderer anchor differs)。请保留该行，便于判断是否走精确路径。
+安装：覆盖六个根目录文件，现有 build.yml 不变，不勾选 clean，Run workflow。输出 soh_QuickMenu_v0.8.5.2.exe。保留 V0.8.5.1。
+验证：原游戏源码可检查，锁定 libultraship 完整子模块仍不在本地；精确路径及回退路径仅可做独立几何/补丁片段测试，未完整 Windows 编译或实机验证。若仍伸缩，需对比虚化 0 与 2、确认构建日志路径并记录画面；不可提前保证所有视觉变化消除。
+
+历史说明（以下旧版本安装/验证说明仅供参考）：
 QuickMenu V0.8.5.1 — fixed-native-sampling-dual-rear-cache
 热修复说明：V0.8.5 的 glReadBuffer(GL_BACK) 相邻行锚点在实际子模块中不匹配；本版不修改原版读取缓冲区选择，保留其他 OpenGL、虚化、选框补丁。新增失败锚点上下文和子模块提交号诊断；不静默忽略其他锚点。实际子模块完整源码及 Windows 编译仍未验证。
 

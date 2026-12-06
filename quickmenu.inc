@@ -1,4 +1,4 @@
-/* QuickMenu v0.8.5.1: direction 0 up, 1 right, 2 down, 3 left. */
+/* QuickMenu v0.8.5.2: direction 0 up, 1 right, 2 down, 3 left. */
 extern int QuickMenu_R3Down(void), QuickMenu_ButtonDown(int key);
 static int qmMapFocus,qmMapFloor,qmMapSide,qmMapItem,qmPreviousMap,qmMapAvailable,qmSession;
 static float qmMapFrom;
@@ -449,10 +449,11 @@ int QuickMenu_GetIndex(void){return qmIndex;}
 int QuickMenu_GetCenter(void){return QuickMenu_GetItem(qmLastDir,qmLastIndex);}
 void QuickMenu_Reset(void){QM_ClearFeedback();QM_ClearAnimation();qmMapAvailable=qmMapFocus=0;qmMapFrom=0;qmSession++;qmPreviousR3=QuickMenu_ButtonDown(QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.MenuButton"),0,0,9));qmPreviousMap=QuickMenu_ButtonDown(QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.MapButton"),1,0,9));}
 
-/* V0.8.5.1: one native world snapshot, one world-only blur, two independent
+/* V0.8.5.2: one native world snapshot, one world-only blur, two independent
  * rear composites. Never use a copy until the renderer confirms completion.
  * All three composites are derived from the same unscaled world snapshot. */
 extern s32 gQuickMenuSourceFB,gQuickMenuCacheFB,gQuickMenuMapCacheFB,gQuickMenuItemsCacheFB,gQuickMenuStageFB;
+extern void FB_QuickMenuDraw(Gfx** gfxp,s32 fb,u8 alpha);
 extern void FB_QuickMenuBlur(Gfx** gfxp,s32 fb,int strength);
 extern void QuickMenu_DrawRearSnapshot(PlayState* play,int role);
 extern int QuickMenu_RearItemsSettled(void);
@@ -535,7 +536,7 @@ static void QM_DrawFB(PlayState* play,s32 fb,int alpha){
     Gfx* gfx;if(alpha<=0)return;
     OPEN_DISPS(play->state.gfxCtx);gfx=OVERLAY_DISP;
     gDPPipeSync(gfx++);gSPGrayscale(gfx++,false);
-    FB_DrawFromFramebuffer(&gfx,fb,(u8)alpha);
+    FB_QuickMenuDraw(&gfx,fb,(u8)alpha);
     gDPPipeSync(gfx++);
     OVERLAY_DISP=gfx;CLOSE_DISPS(play->state.gfxCtx);Gfx_SetupDL_39Overlay(play->state.gfxCtx);
 }
