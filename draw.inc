@@ -657,7 +657,16 @@ static Gfx* QM_DrawNativeFloors(PlayState* play,Gfx* dl,int m,int f,float x,floa
     if(QuickMenu_MapFloorVisible(f) && fid>0 && fid<ARRAY_COUNT(qmFloorIconTexs)){
         gDPPipeSync(dl++);gDPSetPrimColor(dl++,0,0,150,150,255,a);
         gDPLoadTextureBlock(dl++,qmFloorIconTexs[fid],G_IM_FMT_IA,G_IM_SIZ_8b,24,16,0,G_TX_WRAP|G_TX_NOMIRROR,G_TX_WRAP|G_TX_NOMIRROR,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
-        dl=QM_Quad(play,dl,x,originY-(50-14*f)*scale,24*scale,16*scale,24,16);
+        /* z_kaleido_map_PAL.c: after anchoring the cursor to the unexpanded
+         * floor quad, the native floor focus moves left/top by 2 and
+         * right/bottom by 4. Preserve the original 24x16 texture coordinates.
+         * The rear snapshot and item-column focus retain the base geometry. */
+        yy=originY-(50-14*f)*scale;
+        if(cursor){
+            dl=QM_Quad(play,dl,x-2*scale,yy-2*scale,30*scale,22*scale,24,16);
+        }else{
+            dl=QM_Quad(play,dl,x,yy,24*scale,16*scale,24,16);
+        }
     }
     gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);
     gDPSetPrimColor(dl++,0,0,255,255,255,a);
@@ -675,9 +684,34 @@ static Gfx* QM_DrawNativeFloors(PlayState* play,Gfx* dl,int m,int f,float x,floa
     return dl;
 }
 extern u8 gAreaGsFlags[];
-/* Palette is built independently from native visited-room flags. No pause
- * context mutation, no map loader ownership or texture buffer frees. */
-static void QM_MapPalette(PlayState* play,int m,int f,u8* palette){
+/* Native pulse: z_kaleido_map_PAL.c, 20 integer steps per phase.
+ * Keep a private TLUT for every phase. The unmodified CI4 room index is
+ * used directly instead of registering mutable replacement textures.
+ * Rear snapshots use a separate stable TLUT and never advance the pulse. */
+static u8 qmPulsePalettes[40][32],qmRearPalette[32];
+static int qmPulseIndex,qmPulseSession=-1;
+static void QM_BuildPulsePalettes(const u8* base,int roomIndex){
+    static const int targets[2][3]={{0,80/8,255/8},{0,200/8,140/8}};
+    int r=0,g=200/8,b=140/8,stage,timer,i=0;
+    memcpy(qmRearPalette,base,32);
+    for(stage=0;stage<2;stage++)for(timer=20;timer>0;timer--,i++){
+        int rgba16;
+        r-=(r-targets[stage][0])/timer;
+        g-=(g-targets[stage][1])/timer;
+        b-=(b-targets[stage][2])/timer;
+        rgba16=((r&31)<<11)|((g&31)<<6)|((b&31)<<1)|1;
+        memcpy(qmPulsePalettes[i],base,32);
+        if(roomIndex>=0 && roomIndex<14){
+            qmPulsePalettes[i][2*roomIndex]=(u8)(rgba16>>8);
+            qmPulsePalettes[i][2*roomIndex+1]=(u8)rgba16;
+        }
+    }
+    if(roomIndex>=0 && roomIndex<14){
+        qmRearPalette[2*roomIndex]=qmPulsePalettes[0][2*roomIndex];
+        qmRearPalette[2*roomIndex+1]=qmPulsePalettes[0][2*roomIndex+1];
+    }
+}
+static int QM_MapPalette(PlayState* play,int m,int f,u8* palette){
     int i,room,k;memset(palette,0,32);
     if(CHECK_DUNGEON_ITEM(DUNGEON_MAP,m))palette[31]=1;
     for(i=0;i<gMapData->maxPaletteCount[m] && i<14;i++){
@@ -686,10 +720,12 @@ static void QM_MapPalette(PlayState* play,int m,int f,u8* palette){
         k=gMapData->roomPalette[m][room];if(k<0 || k>=16)continue;
         palette[2*k]=2;palette[2*k+1]=0xBF;
     }
-    if(f==VREG(30) && play->interfaceCtx.mapRoomNum>=0 && play->interfaceCtx.mapRoomNum<32){
+    if(f==VREG(30) && play->interfaceCtx.mapRoomNum>=0 && play->interfaceCtx.mapRoomNum<32 &&
+       play->sceneNum>=SCENE_DEKU_TREE && play->sceneNum<=SCENE_TREASURE_BOX_SHOP){
         k=gMapData->roomPalette[m][play->interfaceCtx.mapRoomNum];
-        if(k>=0 && k<14){palette[2*k]=5;palette[2*k+1]=0xF9;}
+        if(k>=0 && k<14)return k;
     }
+    return -1;
 }
 /* Native pause owns the mutable replacements. Release tracked registrations
  * before native buffers are reused/freed and when native pause closes; QM
@@ -698,6 +734,7 @@ static void QM_MapPalette(PlayState* play,int m,int f,u8* palette){
 static int qmMapTextureIndex=-1, qmMapTextureAlt=-1;
 static u8 qmNativeMapRegistered[ARRAY_COUNT(qmDungeonTexs)];
 static u8 qmLastPalette[32];
+static int qmLastPulseRoom=-2;
 void QuickMenu_RecordNativeMapTexture(const char* name){
     int i;if(!name)return;
     for(i=0;i<ARRAY_COUNT(qmDungeonTexs);i++)if(strcmp(name,(const char*)qmDungeonTexs[i])==0){qmNativeMapRegistered[i]=1;break;}
@@ -718,7 +755,7 @@ static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
     float scale=110*0.01f;
     float x=160,y=120,mapX=-43.0f,mapY=-43.0f;
     float left=OTRGetRectDimensionFromLeftEdge(0)+4,right=OTRGetRectDimensionFromRightEdge(320)-4;
-    Gfx* dl;u8* palette;PauseMapMarkData* marks;
+    Gfx* dl;u8* palette;u8 basePalette[32];int pulseRoom;PauseMapMarkData* marks;
     if(!QuickMenu_MapAvailable() || m<0 || m>=10 || f<0 || f>=8 || !gMapData || a<=0)return;
     idx=gMapData->dgnMinimapTexIndexBase[m]+gMapData->floorTexIndexOffset[m][f];
     if(idx<0 || idx+1>=ARRAY_COUNT(qmDungeonTexs))return;
@@ -743,16 +780,23 @@ static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
         gDPLoadTextureBlock(dl++,gQuestIconGoldSkulltulaTex,G_IM_FMT_RGBA,G_IM_SIZ_32b,24,24,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
         dl=QM_Quad(play,dl,mapX-1,mapY-18,15,15,24,24);
     }
-    palette=Graph_Alloc(play->state.gfxCtx,32);QM_MapPalette(play,m,f,palette);
-    /* Texture cache is keyed by texture address on some render paths. A changed
-     * palette or floor must not reuse a previously decoded CI4 image. Flush in
-     * display-list order before loading the new TLUT; never mutate native buffers. */
-    if(qmMapTextureIndex!=idx || qmMapTextureAlt!=ResourceMgr_IsAltAssetsEnabled() || memcmp(qmLastPalette,palette,32)!=0){
+    pulseRoom=QM_MapPalette(play,m,f,basePalette);
+    /* Rebuild only when underlying map data changes, never per pulse phase.
+     * Keep the existing display-list cache invalidation for context changes.
+     * Stable, distinct TLUT addresses follow the native renderer's scheme. */
+    if(qmMapTextureIndex!=idx || qmMapTextureAlt!=ResourceMgr_IsAltAssetsEnabled() ||
+       qmLastPulseRoom!=pulseRoom || memcmp(qmLastPalette,basePalette,32)!=0){
         gDPPipeSync(dl++);
         gSPInvalidateTexCache(dl++,NULL);
         qmMapTextureIndex=idx;qmMapTextureAlt=ResourceMgr_IsAltAssetsEnabled();
-        memcpy(qmLastPalette,palette,32);
+        qmLastPulseRoom=pulseRoom;memcpy(qmLastPalette,basePalette,32);
+        QM_BuildPulsePalettes(basePalette,pulseRoom);
     }
+    if(qmPulseSession!=QuickMenu_Session()){
+        qmPulseSession=QuickMenu_Session();qmPulseIndex=0;
+    }
+    palette=rear?qmRearPalette:qmPulsePalettes[qmPulseIndex];
+    if(!rear)qmPulseIndex=(qmPulseIndex+1)%40;
     gDPPipeSync(dl++);gDPSetTextureFilter(dl++,G_TF_POINT);gDPSetCombineMode(dl++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);gDPSetPrimColor(dl++,0,0,255,255,255,a);
     gDPLoadTLUT_pal16(dl++,0,palette);gDPSetTextureLUT(dl++,G_TT_RGBA16);
     for(i=0;i<2;i++){
