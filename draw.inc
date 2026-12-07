@@ -382,8 +382,8 @@ static void QM_DrawItems(PlayState* play,int rear,float opacity){
     int offset=QM_CFG("ArrowOffset",2,0,8);
     u32 now=QuickMenu_NowMs();float dt,interval=(float)QuickMenu_RepeatMs(),cursorX,cursorY,cursorSize;
     int left=OTRGetRectDimensionFromLeftEdge(0)+4,right=OTRGetRectDimensionFromRightEdge(320)-4;
-    int cx=QM_CFG("X",160,80,240),cy=QM_CFG("Y",120,80,160),limit=QM_CFG("Count",5,3,8),alpha=255;
-    if(!QuickMenu_IsVisible())return;
+    int cx=QM_CFG("X",160,80,240),cy=QM_CFG("Y",120,80,160),limit=8,alpha=255;
+    if(!QuickMenu_IsVisible() || play->pauseCtx.state || play->pauseCtx.debugState || R_PAUSE_MENU_MODE!=0)return;
     if(QuickMenu_ScrollMode()){
         func_8008A994(&play->interfaceCtx);Gfx_SetupDL_39Overlay(play->state.gfxCtx);
         QM_DrawCenterScroll(play,cx,cy,left,right,size,center,gap,limit,alpha,offset);return;
@@ -595,7 +595,7 @@ static void* qmDungeonItemTexs[] = {
         gQuestIconDungeonMapTex,
     };
 extern int QuickMenu_MapAvailable(void),QuickMenu_MapFocus(void),QuickMenu_MapFloor(void),QuickMenu_MapSide(void),QuickMenu_MapItem(void),QuickMenu_MapFloorVisible(int f);
-extern float QuickMenu_MapBlend(void);
+extern float QuickMenu_MapBlend(void),QuickMenu_MapFrontAlpha(void);
 extern int QuickMenu_DrawBlurBackground(PlayState* play,int role,float mix,int switching);
 extern PauseMapMarksData gPauseMapMarkDataTable[],gPauseMapMarkDataTableMasterQuest[];
 static Gfx* QM_MapSolid(PlayState* play,Gfx* dl,float x,float y,float w,float h,int r,int g,int b,int alpha){
@@ -618,6 +618,42 @@ static Gfx* QM_MapCursor(PlayState* play,Gfx* dl,float x,float y,float w,float h
     }
     return dl;
 }
+/* Floor-only cursor, calibrated against the approved reference image.
+ * Explicit visible geometry avoids the transparent padding of native IA4
+ * corner textures. Bounds are relative to the full 24x16 floor button.
+ * The 4 corners are drawn last, independently of adjacent buttons. */
+static Gfx* QM_NativeFloorCursor(PlayState* play,Gfx* dl,float x,float y,float scale,int alpha){
+    const float bw=24.0f*scale,bh=16.0f*scale;
+    const float marginX=bw*0.18f,marginY=bh*0.25f;
+    const float lengthX=bw*0.30f,lengthY=bh*0.57f;
+    const float thickX=bw*0.113f,thickY=bh*0.23f;
+    const float insetX=bw*0.025f,insetY=bh*0.05f;
+    int i;
+    for(i=0;i<4;i++){
+        int right=i&1,bottom=i&2;
+        float left=x-marginX+(right?bw+2*marginX-lengthX:0.0f);
+        float top=y-marginY+(bottom?bh+2*marginY-lengthY:0.0f);
+        float vx=left+(right?lengthX-thickX:0.0f);
+        float hy=top+(bottom?lengthY-thickY:0.0f);
+        float vy=top+(bottom?0.0f:thickY);
+        /* Two disjoint rectangles per L, so its joint is not blended twice. */
+        dl=QM_MapSolid(play,dl,left,hy,lengthX,thickY,0,0,0,alpha);
+        dl=QM_MapSolid(play,dl,vx,vy,thickX,lengthY-thickY,0,0,0,alpha);
+        /* White strokes inset inside the black outline. The open ends stay
+         * flush with the black arms, matching the approved four-corner art. */
+        {
+            float wx=vx+insetX,wy=hy+insetY;
+            float ww=thickX-2*insetX,wh=thickY-2*insetY;
+            float wleft=left+(right?0.0f:insetX);
+            float wlen=lengthX-insetX;
+            float wtop=top+(bottom?0.0f:thickY-insetY);
+            float wheight=lengthY-thickY+insetY;
+            dl=QM_MapSolid(play,dl,wleft,wy,wlen,wh,255,255,255,alpha);
+            dl=QM_MapSolid(play,dl,wx,wtop,ww,wheight,255,255,255,alpha);
+        }
+    }
+    return dl;
+}
 extern u8 gAreaGsFlags[];
 /* Palette is built independently from native visited-room flags. No pause
  * context mutation, no map loader ownership or texture buffer frees. */
@@ -635,11 +671,32 @@ static void QM_MapPalette(PlayState* play,int m,int f,u8* palette){
         if(k>=0 && k<14){palette[2*k]=5;palette[2*k+1]=0xF9;}
     }
 }
+/* Native pause registers mutable replacement textures under the original resource names.
+ * Release those registrations ONLY outside the native pause. Native pause rebuilds on entry.
+ * Preserve OTR/HD resource lookup rather than copying a fixed 48x85 buffer. */
+static int qmMapTextureIndex=-1, qmMapTextureAlt=-1;
+static u8 qmNativeMapRegistered[ARRAY_COUNT(qmDungeonTexs)];
+static u8 qmLastPalette[32];
+void QuickMenu_RecordNativeMapTexture(const char* name){
+    int i;if(!name)return;
+    for(i=0;i<ARRAY_COUNT(qmDungeonTexs);i++)if(strcmp(name,(const char*)qmDungeonTexs[i])==0){qmNativeMapRegistered[i]=1;break;}
+}
+void QuickMenu_ClearNativeMapTextures(void){
+    int i;
+    for(i=0;i<ARRAY_COUNT(qmDungeonTexs);i++)if(qmNativeMapRegistered[i]){
+        qmNativeMapRegistered[i]=0;
+        Gfx_UnregisterBlendedTexture((const char*)qmDungeonTexs[i]);
+        Gfx_TextureCacheDelete((const u8*)qmDungeonTexs[i]);
+    }
+    qmMapTextureIndex=-1;qmMapTextureAlt=-1;
+}
 static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
     int m=gSaveContext.mapIndex,f=QuickMenu_MapFloor(),i,j,idx,lang=gSaveContext.language,rows=0,row=0;
-    int fade=(int)(255.0f*QuickMenu_GetCenterAnimation()),a=(int)(fade*(rear?0.45f:1.0f)*opacity+0.5f);
-    float scale=QM_CFG("MapSize",80,40,120)*0.01f;
-    float x=QM_CFG("MapX",160,110,210),y=QM_CFG("MapY",120,85,155),mapX=-43.0f,mapY=-43.0f;
+    int a=(int)(255.0f*(rear?1.0f:QuickMenu_MapFrontAlpha())*opacity+0.5f);
+    const float floorScale=22.0f/24.0f,floorX=-70.0f;
+    float floorY=0.0f,linkY=0.0f;int floorFound=0,linkFound=0;
+    float scale=110*0.01f;
+    float x=160,y=120,mapX=-43.0f,mapY=-43.0f;
     float left=OTRGetRectDimensionFromLeftEdge(0)+4,right=OTRGetRectDimensionFromRightEdge(320)-4;
     Gfx* dl;u8* palette;PauseMapMarkData* marks;
     if(!QuickMenu_MapAvailable() || m<0 || m>=10 || f<0 || f>=8 || !gMapData || a<=0)return;
@@ -655,8 +712,9 @@ static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
     OPEN_DISPS(play->state.gfxCtx);dl=OVERLAY_DISP;
     gSPMatrix(dl++,MATRIX_NEWMTX(play->state.gfxCtx),G_MTX_MODELVIEW|G_MTX_LOAD);
     gDPSetAlphaCompare(dl++,G_AC_NONE);
+    gDPSetTextureLUT(dl++,G_TT_NONE);
     /* Only the map viewport has a tint; independent opacity, no outer panel. */
-    dl=QM_MapSolid(play,dl,mapX-1,mapY-1,98,87,10,16,22,a*QM_CFG("MapOpacity",20,0,100)/100);
+    dl=QM_MapSolid(play,dl,mapX-1,mapY-1,98,87,10,16,22,a*QM_CFG("MapOpacity",48,0,100)/100);
     gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
     gDPSetPrimColor(dl++,0,0,255,255,255,a);
     /* Title and completion emblem float just above the map viewport. */
@@ -666,23 +724,42 @@ static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
         gDPLoadTextureBlock(dl++,gQuestIconGoldSkulltulaTex,G_IM_FMT_RGBA,G_IM_SIZ_32b,24,24,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
         dl=QM_Quad(play,dl,mapX-1,mapY-18,15,15,24,24);
     }
-    /* Floors compacted to only eligible native floor IDs, Link marker at actual floor. */
+    /* Port native floor geometry (24x16, 14 step, native selected color),
+     * uniformly scaled to the existing QuickMenu map column. Keep the
+     * compact eligible-floor list and the independent map browsing state. */
     for(i=0;i<8;i++)if(QuickMenu_MapFloorVisible(i)){
-        int fid=gMapData->floorID[m][i];float yy=-((float)rows*16.0f)/2.0f+row*16.0f+3.0f;row++;
+        int fid=gMapData->floorID[m][i];
+        float yy=-((rows-1)*14.0f+16.0f)*floorScale*0.5f+row*14.0f*floorScale;row++;
         if(fid<0 || fid>=ARRAY_COUNT(qmFloorIconTexs))continue;
+        if(i==VREG(30)){linkY=yy+floorScale;linkFound=1;}
+        if(i==f){floorY=yy;floorFound=1;continue;}
         gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
-        gDPSetPrimColor(dl++,0,0,i==f?150:255,i==f?150:255,i==f?255:200,a);
-        dl=QM_IA8(play,dl,qmFloorIconTexs[fid],24,16,-68,yy,22,14);
-        if(i==VREG(30)){
-            gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);gDPSetPrimColor(dl++,0,0,255,255,255,a);
-            gDPLoadTextureBlock(dl++,gDungeonMapLinkHeadTex,G_IM_FMT_RGBA,G_IM_SIZ_16b,16,16,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
-            dl=QM_Quad(play,dl,-83,yy,14,14,16,16);
-        }
-        /* The HD floor texture has transparent/shadow padding at the bottom.
-         * Anchor the corner frame to the visible button, not its 22x14 quad. */
-        if(!rear && QuickMenu_MapFocus() && !QuickMenu_MapSide() && f==i)dl=QM_MapCursor(play,dl,-67.625f,yy+0.125f,21.25f,12.0f,a);
+        gDPSetPrimColor(dl++,0,0,255,255,200,a);
+        dl=QM_IA8(play,dl,qmFloorIconTexs[fid],24,16,floorX,yy,24*floorScale,16*floorScale);
     }
+    /* Native order: selected button after the other buttons. */
+    if(floorFound){
+        gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
+        gDPSetPrimColor(dl++,0,0,150,150,255,a);
+        dl=QM_IA8(play,dl,qmFloorIconTexs[gMapData->floorID[m][f]],24,16,floorX,floorY,24*floorScale,16*floorScale);
+    }
+    if(linkFound){
+        gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);gDPSetPrimColor(dl++,0,0,255,255,255,a);
+        gDPLoadTextureBlock(dl++,gDungeonMapLinkHeadTex,G_IM_FMT_RGBA,G_IM_SIZ_16b,16,16,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
+        dl=QM_Quad(play,dl,floorX-18*floorScale,linkY,16*floorScale,16*floorScale,16,16);
+    }
+    /* Deliberately no native skull-floor marker. Map-internal boss marks
+     * remain in the independent map drawing code below. */
     palette=Graph_Alloc(play->state.gfxCtx,32);QM_MapPalette(play,m,f,palette);
+    /* Texture cache is keyed by texture address on some render paths. A changed
+     * palette or floor must not reuse a previously decoded CI4 image. Flush in
+     * display-list order before loading the new TLUT; never mutate native buffers. */
+    if(qmMapTextureIndex!=idx || qmMapTextureAlt!=ResourceMgr_IsAltAssetsEnabled() || memcmp(qmLastPalette,palette,32)!=0){
+        gDPPipeSync(dl++);
+        gSPInvalidateTexCache(dl++,NULL);
+        qmMapTextureIndex=idx;qmMapTextureAlt=ResourceMgr_IsAltAssetsEnabled();
+        memcpy(qmLastPalette,palette,32);
+    }
     gDPPipeSync(dl++);gDPSetTextureFilter(dl++,G_TF_POINT);gDPSetCombineMode(dl++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);gDPSetPrimColor(dl++,0,0,255,255,255,a);
     gDPLoadTLUT_pal16(dl++,0,palette);gDPSetTextureLUT(dl++,G_TT_RGBA16);
     for(i=0;i<2;i++){
@@ -721,6 +798,9 @@ static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
         }
         if(!rear && QuickMenu_MapFocus() && QuickMenu_MapSide() && QuickMenu_MapItem()==i)dl=QM_MapCursor(play,dl,58,yy+1,22,22,a);
     }
+    /* The floor cursor must be above every floor button and other map art. */
+    if(floorFound && !rear && QuickMenu_MapFocus() && !QuickMenu_MapSide())
+        dl=QM_NativeFloorCursor(play,dl,floorX,floorY,floorScale,a);
     OVERLAY_DISP=dl;CLOSE_DISPS(play->state.gfxCtx);Matrix_Pop();FrameInterpolation_RecordCloseChild();Gfx_SetupDL_39Overlay(play->state.gfxCtx);
 }
 /* The cache staging pass has its own interpolation namespace. It is
@@ -739,18 +819,16 @@ void QuickMenu_DrawBackLayer(PlayState* play){
     switching=qmLayerBlend>0.0f && qmLayerBlend<1.0f;
     mix=role==1?1.0f-2.0f*qmLayerBlend:2.0f*qmLayerBlend-1.0f;
     rendered=QuickMenu_DrawBlurBackground(play,role,mix,switching);
-    /* A cold cache is built after the transition, so no nine-pass blur
-     * is executed on every L3 animation frame. Keep the world blur and
-     * draw the rear geometry temporarily at reduced opacity if needed. */
-    if(rendered!=role){
+    /* Never display an unblurred rear map, including cold cache frames.
+     * Preserve the existing rear-item fallback and L3 blend geometry. */
+    if(rendered!=role && role==2){
         FrameInterpolation_RecordOpenChild("QuickMenuLiveRear",role);
-        if(role==1)QM_DrawDungeon(play,1,mix);
-        else QM_DrawItems(play,1,mix*(QM_CFG("Blur",2,0,4)>0?0.45f:1.0f));
+        QM_DrawItems(play,1,mix*0.45f);
         FrameInterpolation_RecordCloseChild();
     }
 }
 static void QuickMenu_Draw(PlayState* play){
-    if(!QuickMenu_IsVisible())return;
+    if(!QuickMenu_IsVisible() || play->pauseCtx.state || play->pauseCtx.debugState || R_PAUSE_MENU_MODE!=0)return;
     if(!QuickMenu_MapAvailable())QM_DrawItems(play,0,1.0f);
     else if(qmLayerBlend<0.5f)QM_DrawItems(play,0,1.0f-2.0f*qmLayerBlend);
     else QM_DrawDungeon(play,0,2.0f*qmLayerBlend-1.0f);
