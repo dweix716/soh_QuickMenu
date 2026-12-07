@@ -618,40 +618,60 @@ static Gfx* QM_MapCursor(PlayState* play,Gfx* dl,float x,float y,float w,float h
     }
     return dl;
 }
-/* Floor-only cursor, calibrated against the approved reference image.
- * Explicit visible geometry avoids the transparent padding of native IA4
- * corner textures. Bounds are relative to the full 24x16 floor button.
- * The 4 corners are drawn last, independently of adjacent buttons. */
+/* Port of KaleidoScope_UpdateCursorSize (dungeon floor branch) and
+ * KaleidoScope_DrawCursor. Original 16x16 IA4 corners, not solid L shapes.
+ * All positions are translated/scaled into QuickMenu's private geometry;
+ * the native PauseContext and cursor animation state are never accessed. */
 static Gfx* QM_NativeFloorCursor(PlayState* play,Gfx* dl,float x,float y,float scale,int alpha){
-    const float bw=24.0f*scale,bh=16.0f*scale;
-    const float marginX=bw*0.18f,marginY=bh*0.25f;
-    const float lengthX=bw*0.30f,lengthY=bh*0.57f;
-    const float thickX=bw*0.113f,thickY=bh*0.23f;
-    const float insetX=bw*0.025f,insetY=bh*0.05f;
+    static const void* tex[]={gPauseMenuCursorTopLeftTex,gPauseMenuCursorTopRightTex,
+        gPauseMenuCursorBottomLeftTex,gPauseMenuCursorBottomRightTex};
     int i;
+    gDPPipeSync(dl++);
+    gDPSetCombineLERP(dl++,PRIMITIVE,ENVIRONMENT,TEXEL0,ENVIRONMENT,TEXEL0,0,PRIMITIVE,0,
+        PRIMITIVE,ENVIRONMENT,TEXEL0,ENVIRONMENT,TEXEL0,0,PRIMITIVE,0);
+    gDPSetPrimColor(dl++,0,0,255,255,255,alpha);gDPSetEnvColor(dl++,0,0,0,255);
     for(i=0;i<4;i++){
-        int right=i&1,bottom=i&2;
-        float left=x-marginX+(right?bw+2*marginX-lengthX:0.0f);
-        float top=y-marginY+(bottom?bh+2*marginY-lengthY:0.0f);
-        float vx=left+(right?lengthX-thickX:0.0f);
-        float hy=top+(bottom?lengthY-thickY:0.0f);
-        float vy=top+(bottom?0.0f:thickY);
-        /* Two disjoint rectangles per L, so its joint is not blended twice. */
-        dl=QM_MapSolid(play,dl,left,hy,lengthX,thickY,0,0,0,alpha);
-        dl=QM_MapSolid(play,dl,vx,vy,thickX,lengthY-thickY,0,0,0,alpha);
-        /* White strokes inset inside the black outline. The open ends stay
-         * flush with the black arms, matching the approved four-corner art. */
-        {
-            float wx=vx+insetX,wy=hy+insetY;
-            float ww=thickX-2*insetX,wh=thickY-2*insetY;
-            float wleft=left+(right?0.0f:insetX);
-            float wlen=lengthX-insetX;
-            float wtop=top+(bottom?0.0f:thickY-insetY);
-            float wheight=lengthY-thickY+insetY;
-            dl=QM_MapSolid(play,dl,wleft,wy,wlen,wh,255,255,255,alpha);
-            dl=QM_MapSolid(play,dl,wx,wtop,ww,wheight,255,255,255,alpha);
-        }
+        gDPLoadTextureBlock_4b(dl++,tex[i],G_IM_FMT_IA,16,16,0,G_TX_NOMIRROR|G_TX_WRAP,G_TX_NOMIRROR|G_TX_WRAP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
+        dl=QM_Quad(play,dl,x+(-6+((i&1)?19:0))*scale,y+(-5+((i&2)?7:0))*scale,16*scale,16*scale,16,16);
     }
+    gDPPipeSync(dl++);gDPSetEnvColor(dl++,0,0,0,255);
+    return dl;
+}
+/* Native floor column from z_kaleido_map_PAL.c and D_8082AE98 /
+ * D_8082AF14 / D_8082AF50 / D_8082AFCC in z_kaleido_scope_PAL.c.
+ * The native coordinates (-88, 50-14*i), Link (-106,49-14*i)
+ * and boss (-62,skullFloorIconY) are transformed as one group.
+ * Use only QuickMenu selection/visibility and local frame vertices. */
+static Gfx* QM_DrawNativeFloors(PlayState* play,Gfx* dl,int m,int f,float x,float originY,float scale,int a,int cursor){
+    int i,fid;float yy;
+    gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
+    gDPSetPrimColor(dl++,0,0,255,255,200,a);
+    for(i=0;i<8;i++){
+        if(i==f || !QuickMenu_MapFloorVisible(i))continue;
+        fid=gMapData->floorID[m][i];if(fid<=0 || fid>=ARRAY_COUNT(qmFloorIconTexs))continue;
+        yy=originY-(50-14*i)*scale;
+        gDPLoadTextureBlock(dl++,qmFloorIconTexs[fid],G_IM_FMT_IA,G_IM_SIZ_8b,24,16,0,G_TX_WRAP|G_TX_NOMIRROR,G_TX_WRAP|G_TX_NOMIRROR,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
+        dl=QM_Quad(play,dl,x,yy,24*scale,16*scale,24,16);
+    }
+    fid=gMapData->floorID[m][f];
+    if(QuickMenu_MapFloorVisible(f) && fid>0 && fid<ARRAY_COUNT(qmFloorIconTexs)){
+        gDPPipeSync(dl++);gDPSetPrimColor(dl++,0,0,150,150,255,a);
+        gDPLoadTextureBlock(dl++,qmFloorIconTexs[fid],G_IM_FMT_IA,G_IM_SIZ_8b,24,16,0,G_TX_WRAP|G_TX_NOMIRROR,G_TX_WRAP|G_TX_NOMIRROR,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
+        dl=QM_Quad(play,dl,x,originY-(50-14*f)*scale,24*scale,16*scale,24,16);
+    }
+    gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);
+    gDPSetPrimColor(dl++,0,0,255,255,255,a);
+    i=VREG(30);
+    if(i>=0 && i<8 && gMapData->floorID[m][i]){
+        gDPLoadTextureBlock(dl++,gDungeonMapLinkHeadTex,G_IM_FMT_RGBA,G_IM_SIZ_16b,16,16,0,G_TX_WRAP|G_TX_NOMIRROR,G_TX_WRAP|G_TX_NOMIRROR,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
+        dl=QM_Quad(play,dl,x-18*scale,originY-(49-14*i)*scale,16*scale,16*scale,16,16);
+    }
+    if(CHECK_DUNGEON_ITEM(DUNGEON_COMPASS,m) && gMapData->skullFloorIconY[m]!=-99){
+        gDPLoadTextureBlock(dl++,gDungeonMapSkullTex,G_IM_FMT_RGBA,G_IM_SIZ_16b,16,16,0,G_TX_WRAP|G_TX_NOMIRROR,G_TX_WRAP|G_TX_NOMIRROR,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
+        dl=QM_Quad(play,dl,x+26*scale,originY-gMapData->skullFloorIconY[m]*scale,16*scale,16*scale,16,16);
+    }
+    if(cursor && QuickMenu_MapFloorVisible(f) && fid>0 && fid<ARRAY_COUNT(qmFloorIconTexs))
+        dl=QM_NativeFloorCursor(play,dl,x,originY-(50-14*f)*scale,scale,a);
     return dl;
 }
 extern u8 gAreaGsFlags[];
@@ -671,9 +691,10 @@ static void QM_MapPalette(PlayState* play,int m,int f,u8* palette){
         if(k>=0 && k<14){palette[2*k]=5;palette[2*k+1]=0xF9;}
     }
 }
-/* Native pause registers mutable replacement textures under the original resource names.
- * Release those registrations ONLY outside the native pause. Native pause rebuilds on entry.
- * Preserve OTR/HD resource lookup rather than copying a fixed 48x85 buffer. */
+/* Native pause owns the mutable replacements. Release tracked registrations
+ * before native buffers are reused/freed and when native pause closes; QM
+ * entry is a defensive fallback for unusual pause exits. Preserve original
+ * OTR/HD lookup, and keep QM TLUT and selection independent. */
 static int qmMapTextureIndex=-1, qmMapTextureAlt=-1;
 static u8 qmNativeMapRegistered[ARRAY_COUNT(qmDungeonTexs)];
 static u8 qmLastPalette[32];
@@ -691,10 +712,9 @@ void QuickMenu_ClearNativeMapTextures(void){
     qmMapTextureIndex=-1;qmMapTextureAlt=-1;
 }
 static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
-    int m=gSaveContext.mapIndex,f=QuickMenu_MapFloor(),i,j,idx,lang=gSaveContext.language,rows=0,row=0;
+    int m=gSaveContext.mapIndex,f=QuickMenu_MapFloor(),i,j,idx,lang=gSaveContext.language;
     int a=(int)(255.0f*(rear?1.0f:QuickMenu_MapFrontAlpha())*opacity+0.5f);
-    const float floorScale=22.0f/24.0f,floorX=-70.0f;
-    float floorY=0.0f,linkY=0.0f;int floorFound=0,linkFound=0;
+    const float floorScale=22.0f/24.0f;
     float scale=110*0.01f;
     float x=160,y=120,mapX=-43.0f,mapY=-43.0f;
     float left=OTRGetRectDimensionFromLeftEdge(0)+4,right=OTRGetRectDimensionFromRightEdge(320)-4;
@@ -705,7 +725,6 @@ static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
     if(lang<0 || lang>=5)lang=0;
     if(x<left+87*scale)x=left+87*scale;if(x>right-87*scale)x=right-87*scale;
     if(y<4+76*scale)y=4+76*scale;if(y>236-76*scale)y=236-76*scale;
-    for(i=0;i<8;i++)if(QuickMenu_MapFloorVisible(i))rows++;
     func_8008A994(&play->interfaceCtx);Gfx_SetupDL_39Overlay(play->state.gfxCtx);
     FrameInterpolation_RecordOpenChild("QuickMenuDungeon",0);
     Matrix_Push();Matrix_Translate(x-160.0f,120.0f-y,0.0f,MTXMODE_NEW);Matrix_Scale(scale/16.0f,scale/16.0f,1.0f,MTXMODE_APPLY);
@@ -724,32 +743,6 @@ static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
         gDPLoadTextureBlock(dl++,gQuestIconGoldSkulltulaTex,G_IM_FMT_RGBA,G_IM_SIZ_32b,24,24,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
         dl=QM_Quad(play,dl,mapX-1,mapY-18,15,15,24,24);
     }
-    /* Port native floor geometry (24x16, 14 step, native selected color),
-     * uniformly scaled to the existing QuickMenu map column. Keep the
-     * compact eligible-floor list and the independent map browsing state. */
-    for(i=0;i<8;i++)if(QuickMenu_MapFloorVisible(i)){
-        int fid=gMapData->floorID[m][i];
-        float yy=-((rows-1)*14.0f+16.0f)*floorScale*0.5f+row*14.0f*floorScale;row++;
-        if(fid<0 || fid>=ARRAY_COUNT(qmFloorIconTexs))continue;
-        if(i==VREG(30)){linkY=yy+floorScale;linkFound=1;}
-        if(i==f){floorY=yy;floorFound=1;continue;}
-        gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
-        gDPSetPrimColor(dl++,0,0,255,255,200,a);
-        dl=QM_IA8(play,dl,qmFloorIconTexs[fid],24,16,floorX,yy,24*floorScale,16*floorScale);
-    }
-    /* Native order: selected button after the other buttons. */
-    if(floorFound){
-        gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
-        gDPSetPrimColor(dl++,0,0,150,150,255,a);
-        dl=QM_IA8(play,dl,qmFloorIconTexs[gMapData->floorID[m][f]],24,16,floorX,floorY,24*floorScale,16*floorScale);
-    }
-    if(linkFound){
-        gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);gDPSetPrimColor(dl++,0,0,255,255,255,a);
-        gDPLoadTextureBlock(dl++,gDungeonMapLinkHeadTex,G_IM_FMT_RGBA,G_IM_SIZ_16b,16,16,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
-        dl=QM_Quad(play,dl,floorX-18*floorScale,linkY,16*floorScale,16*floorScale,16,16);
-    }
-    /* Deliberately no native skull-floor marker. Map-internal boss marks
-     * remain in the independent map drawing code below. */
     palette=Graph_Alloc(play->state.gfxCtx,32);QM_MapPalette(play,m,f,palette);
     /* Texture cache is keyed by texture address on some render paths. A changed
      * palette or floor must not reuse a previously decoded CI4 image. Flush in
@@ -798,9 +791,10 @@ static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
         }
         if(!rear && QuickMenu_MapFocus() && QuickMenu_MapSide() && QuickMenu_MapItem()==i)dl=QM_MapCursor(play,dl,58,yy+1,22,22,a);
     }
-    /* The floor cursor must be above every floor button and other map art. */
-    if(floorFound && !rear && QuickMenu_MapFocus() && !QuickMenu_MapSide())
-        dl=QM_NativeFloorCursor(play,dl,floorX,floorY,floorScale,a);
+    /* Keep native floor art and cursor above the map; rear remains cursor-free.
+     * Reserve the original 52-unit gap from column to map for the boss skull. */
+    dl=QM_DrawNativeFloors(play,dl,m,f,mapX-52*floorScale,mapY+28*floorScale,floorScale,a,
+        !rear && QuickMenu_MapFocus() && !QuickMenu_MapSide());
     OVERLAY_DISP=dl;CLOSE_DISPS(play->state.gfxCtx);Matrix_Pop();FrameInterpolation_RecordCloseChild();Gfx_SetupDL_39Overlay(play->state.gfxCtx);
 }
 /* The cache staging pass has its own interpolation namespace. It is
