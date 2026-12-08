@@ -1,0 +1,56 @@
+name: Build SoH QuickMenu EN
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: quickmenu-windows-en-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build-en:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Configure x64 MSVC
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: x64
+      - name: Ensure Ninja is available
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) { choco install ninja -y; if ($LASTEXITCODE -ne 0) { throw 'Ninja installation failed' } }
+          ninja --version
+          cmake --version
+      - name: Build QuickMenu EN
+        shell: pwsh
+        run: .\build-en.ps1
+      - name: Verify artifact
+        id: artifact
+        shell: pwsh
+        run: |
+          $info = ConvertFrom-StringData -StringData (Get-Content -Raw -LiteralPath 'output-en/BUILD_INFO.txt')
+          if ($info.QuickMenu -notmatch '^v[0-9]+(\.[0-9]+)+$' -or $info.Edition -ne 'EN' -or $info.GameVersion -ne '9.3.2' -or $info.Upstream -ne '682e2695c1e6d52cec35a6ff558f5361957fdaec' -or $info.Source -ne $env:GITHUB_SHA) { throw 'Invalid build metadata' }
+          $name = "soh_QuickMenu_$($info.QuickMenu)_EN_9.3.2.exe"
+          if ($info.File -ne $name) { throw 'Wrong executable name' }
+          $exe = Join-Path 'output-en' $name
+          if ((Get-Item -LiteralPath $exe).Length -lt 1MB) { throw 'Executable too small' }
+          if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $info.SHA256) { throw 'Checksum mismatch' }
+          if ((Get-Item -LiteralPath 'output-en/soh.o2r').Length -le 0) { throw 'Empty soh.o2r' }
+          if ((Get-FileHash -LiteralPath 'output-en/soh.o2r' -Algorithm SHA256).Hash -ne $info.ResourceSHA256) { throw 'Resource checksum mismatch' }
+          "name=soh_QuickMenu_$($info.QuickMenu)_EN_9.3.2_Windows_x64" >> $env:GITHUB_OUTPUT
+          "exe=$exe" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ steps.artifact.outputs.name }}
+          path: |
+            ${{ steps.artifact.outputs.exe }}
+            output-en/soh.o2r
+            output-en/BUILD_INFO.txt
+          if-no-files-found: error
+          retention-days: 7
