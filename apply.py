@@ -25,6 +25,24 @@ def edit(rel, replacements):
             b=b.replace('Audio_PlaySoundGeneral(', 'Audio_PlaySfxGeneral(')
         if rel == 'soh/soh/Enhancements/controls/SohInputEditorWindow.cpp' and 'Ship::Context::GetRawInstance()' in old:
             b=b.replace('Ship::Context::GetInstance()', 'Ship::Context::GetRawInstance()')
+        # Official 9.3.2 libultraship already registers framebuffer texture IDs.
+        # Match the entire native block, not just a generic SelectTexture call.
+        if rel == 'libultraship/src/fast/backends/gfx_opengl.cpp' and a == '    SelectTexture(tile, mFrameBuffers[fb_id].clrbuf);' and not has_chinese:
+            newer = """    GLuint texId = mFrameBuffers[fb_id].clrbuf;
+    // Ensure the textures metadata vector can hold this FB texture handle.
+    // FB color buffers are created outside NewTexture(), so the vector may
+    // not have been resized for them yet.
+    if (texId >= textures.size()) {
+        textures.resize((size_t)texId + 1);
+    }
+    SelectTexture(tile, texId);"""
+            if s.count(newer) == 1:
+                a = newer
+                # Preserve the native allocation guard; extend it with the same
+                # size/filter metadata and binding repair as the CN backend.
+                b = b.replace('    textures.resize(std::max(textures.size(), (size_t)fb.clrbuf + 1));',
+                              '    if (fb.clrbuf >= textures.size()) {\n        textures.resize((size_t)fb.clrbuf + 1);\n    }')
+                print('QuickMenu OpenGL: official framebuffer registration adapter')
         if s.count(a)!=1:
             print(f'Anchor mismatch: {rel}: {a[:100]!r}; matches={s.count(a)}; no files changed', file=sys.stderr)
             if rel.startswith('libultraship/'):
