@@ -2,6 +2,13 @@ from pathlib import Path
 import sys, shutil, subprocess
 root=Path(sys.argv[1]).resolve(); here=Path(__file__).resolve().parent
 changes={}
+# Official upstream has four languages; the CN fork adds LANGUAGE_CHI.
+# Select only the title assets present in the upstream snapshot.
+import re
+language_header=(root/'soh/include/z64.h').read_text(encoding='utf-8')
+has_chinese=bool(re.search(r'\bLANGUAGE_CHI\b', language_header))
+draw_source='#define QM_HAS_CHINESE_TITLES '+str(int(has_chinese))+'\n'+(here/'draw.inc').read_text(encoding='utf-8')
+print('QuickMenu title assets: '+('CN (5 languages)' if has_chinese else 'official (4 languages)'))
 def edit(rel, replacements):
     p=root/rel; backup=p.with_suffix(p.suffix+'.quickmenu.bak')
     original=backup if backup.exists() else p
@@ -11,7 +18,13 @@ def edit(rel, replacements):
         gitrel=rel[len('libultraship/'):] if rel.startswith('libultraship/') else rel
         baseline=subprocess.check_output(['git','-C',str(gitroot),'show','HEAD:'+gitrel]).decode('utf-8').replace('\r\n','\n')
         if baseline!=old: raise SystemExit(f'Cached baseline mismatch: {rel}')
+    # Match upstream APIs rather than assuming that identical anchors imply identical interfaces.
+    # Adapt only injected text; never rewrite native code or the shared .inc files.
     for a,b in replacements:
+        if rel == 'soh/src/code/z_play.c' and 'void Audio_PlaySfxGeneral(' in (root/'soh/include/functions.h').read_text(encoding='utf-8'):
+            b=b.replace('Audio_PlaySoundGeneral(', 'Audio_PlaySfxGeneral(')
+        if rel == 'soh/soh/Enhancements/controls/SohInputEditorWindow.cpp' and 'Ship::Context::GetRawInstance()' in old:
+            b=b.replace('Ship::Context::GetInstance()', 'Ship::Context::GetRawInstance()')
         if s.count(a)!=1:
             print(f'Anchor mismatch: {rel}: {a[:100]!r}; matches={s.count(a)}; no files changed', file=sys.stderr)
             if rel.startswith('libultraship/'):
@@ -26,7 +39,7 @@ def edit(rel, replacements):
         s=s.replace(a,b,1)
     changes[p]=(old,s)
 edit('soh/src/code/z_play.c',[( 'void Play_Update(PlayState* play) {', (here/'quickmenu.inc').read_text()+'\nvoid Play_Update(PlayState* play) {'),('void Play_DrawOverlayElements(PlayState* play) {','void Play_DrawOverlayElements(PlayState* play) {\n    QM_BlurScene(play);'),('void Play_Destroy(GameState* thisx) {','void QuickMenu_Reset(void);\nvoid Play_Destroy(GameState* thisx) {\n    QuickMenu_Reset();'),('    if ((HREG(80) != 10) || (HREG(81) != 0)) {\n        Play_Update(play);','    if (!QM_Tick(play) && ((HREG(80) != 10) || (HREG(81) != 0))) {\n        Play_Update(play);')])
-edit('soh/src/code/z_parameter.c', [('void Interface_Draw(PlayState* play) {',(here/'draw.inc').read_text()+'\nvoid Interface_Draw(PlayState* play) {'),('    CLOSE_DISPS(play->state.gfxCtx);\n}\n\nvoid Interface_DrawTotalGameplayTimer','    CLOSE_DISPS(play->state.gfxCtx);\n    QuickMenu_Draw(play);\n}\n\nvoid Interface_DrawTotalGameplayTimer')])
+edit('soh/src/code/z_parameter.c', [('void Interface_Draw(PlayState* play) {',draw_source+'\nvoid Interface_Draw(PlayState* play) {'),('    CLOSE_DISPS(play->state.gfxCtx);\n}\n\nvoid Interface_DrawTotalGameplayTimer','    CLOSE_DISPS(play->state.gfxCtx);\n    QuickMenu_Draw(play);\n}\n\nvoid Interface_DrawTotalGameplayTimer')])
 edit('soh/soh/OTRGlobals.cpp',[
     ('    auto controlDeck = std::make_shared<LUS::ControlDeck>', '    // QuickMenu native mappings use the same persisted format as the controller editor.\n    // Seed once, not every launch: a deliberately removed mapping remains removed.\n    if (!CVarGetInteger("gSettings.QuickMenuNativeBindingsInitialized", 0)) {\n        const char* keys[] = { "16777216", "33554432" };\n        const int masks[] = { 16777216, 33554432 };\n        const int buttons[] = { 8, 7 }; // SDL2 R3, L3\n        for (int i = 0; i < 2; ++i) {\n            std::string id = std::string("P0-B") + keys[i] + "-SDLB" + std::to_string(buttons[i]);\n            std::string base = "gSettings.Controllers.ButtonMappings." + id;\n            std::string ids = std::string("gSettings.Controllers.Port1.Buttons.") + keys[i] + "ButtonMappingIds";\n            if (std::string(CVarGetString(ids.c_str(), "")).empty()) {\n                CVarSetInteger((base + ".Bitmask").c_str(), masks[i]);\n                CVarSetInteger((base + ".SDLControllerButton").c_str(), buttons[i]);\n                CVarSetString((base + ".ButtonMappingClass").c_str(), "SDLButtonToButtonMapping");\n                CVarSetString(ids.c_str(), (id + ",").c_str());\n            }\n        }\n        CVarSetInteger("gSettings.QuickMenuNativeBindingsInitialized", 1);\n        CVarSave();\n    }\n    auto controlDeck = std::make_shared<LUS::ControlDeck>'),
     ('        BTN_CUSTOM_OCARINA_PITCH_DOWN,', '        BTN_CUSTOM_OCARINA_PITCH_DOWN,\n        BTN_QUICKMENU_TOGGLE,\n        BTN_QUICKMENU_MAP,'),

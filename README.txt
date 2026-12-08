@@ -1,3 +1,20 @@
+QuickMenu v0.8.5.7 — EN 9.3.2 / CN shared source compatibility test package
+
+适配目标：英文官方 Dewey Charlie 9.3.2 (682e2695c1e6d52cec35a6ff558f5361957fdaec)；中文版保持 9749ffb8a31b5cd61f754f3aea564192e52565c6。
+不再提供英文 9.2.3 编译目标。QuickMenu 功能版本保持 v0.8.5.7。
+
+安装：将 ZIP 内九个文件按路径覆盖到原 QuickMenu 仓库，包括 .github/workflows/ 下的两个工作流。不要创建额外的英文 9.2.3 工作流。
+中文版 Actions -> Build SoH QuickMenu -> Run workflow；原 build.yml 和 build-cn.ps1 不变，保留原有增量缓存。产物 soh_QuickMenu_v0.8.5.7.exe。
+英文版 Actions -> Build SoH QuickMenu EN -> Run workflow；采用官方 9.3.2 CI 的 Ninja + x64 MSVC 构建方式，锁定 Git 提交，递归检出 libultraship/Torch 子模块。工作目录 work-en-9.3.2，输出 output-en，不恢复中文缓存；英文工作流默认完整编译。产物 soh_QuickMenu_v0.8.5.7_EN_9.3.2.exe、同版本 soh.o2r、BUILD_INFO.txt（记录 EXE 与资源 SHA256、提交和游戏版本）。本地执行 build-en.ps1 需要 x64 MSVC 开发者终端、Ninja、CMake、Python、Git 和网络。
+
+英文适配：原版 Audio_PlaySoundGeneral 已改名 Audio_PlaySfxGeneral；控制器编辑器改用 Ship::Context::GetRawInstance()。apply.py 根据上游实际源码接口调整注入文本，中文版生成的补丁保持不变。英文标题资源四种语言，中文五种；40 项英文标题纹理名称均在资源头文件中存在。quickmenu.inc、draw.inc、r3.inc 保持上一双语包逐字节不变。
+9.3.2 使用 Torch 资源工具，英文脚本生成本版本 soh.o2r。测试请使用独立完整的官方 9.3.2 游戏目录，备份存档及配置，放入新 EXE 与配套 soh.o2r；若提示 ROM 资源不兼容，使用 9.3.2 原版内置提取功能和自己持有的 ROM 重新生成 oot.o2r/oot-mq.o2r。不要混用 9.2.3 或 CN 资源。
+
+已验证：EN/CN 游戏侧各 8 个文件所有补丁锚点；中文版 8 个生成文件与上一双语版本逐字节一致；英文音效及控制器 API 注入替换；40 个英文标题纹理名称；Python 语法、两份 YAML 解析及 ZIP 完整性。未验证：libultraship 渲染器补丁锚点、Torch 资源构建、Windows 完整编译、实机输入/地图/动画与性能。上传的官方源码 ZIP 内两个子模块目录均为空，本环境无法联网 git 克隆。构建时 apply.py 仍会严格检查后端补丁锚点，遇到不匹配则停止；不跳过必需后端补丁。此包是源码适配测试版，不是已编译稳定版。
+重点回归：R3/L3 与重绑定、原版和快捷地图交替及切楼层、当前房间闪烁、楼层布局、虚化、前后排及淡入淡出、DX11/OpenGL。已取消的动态虚化退出方案不恢复。
+
+历史版本说明（以下为原有开发记录）：
+
 QuickMenu V0.8.5.7 — compact floor column
 基线 v0.8.5.6。仅调整左侧整体横坐标 mapX-52*floorScale 为 mapX-45*floorScale，即向右移动7个原版坐标单位。位置依据截图归一化估算，需实机确认。前后排共用此坐标；其余绘制、输入、闪烁、虚化、缓存与动画不变。尚未Windows编译或实机验证。
 覆盖六个同名文件，沿用原build.yml。产物 soh_QuickMenu_v0.8.5.7.exe。
