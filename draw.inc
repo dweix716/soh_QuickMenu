@@ -836,8 +836,8 @@ static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
         if(!rear && QuickMenu_MapFocus() && QuickMenu_MapSide() && QuickMenu_MapItem()==i)dl=QM_MapCursor(play,dl,58,yy+1,22,22,a);
     }
     /* Keep native floor art and cursor above the map; rear remains cursor-free.
-     * Reserve the original 52-unit gap from column to map for the boss skull. */
-    dl=QM_DrawNativeFloors(play,dl,m,f,mapX-52*floorScale,mapY+28*floorScale,floorScale,a,
+     * Compact the column toward the map by 7 native units (screenshot comparison). */
+    dl=QM_DrawNativeFloors(play,dl,m,f,mapX-45*floorScale,mapY+28*floorScale,floorScale,a,
         !rear && QuickMenu_MapFocus() && !QuickMenu_MapSide());
     OVERLAY_DISP=dl;CLOSE_DISPS(play->state.gfxCtx);Matrix_Pop();FrameInterpolation_RecordCloseChild();Gfx_SetupDL_39Overlay(play->state.gfxCtx);
 }
