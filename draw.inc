@@ -687,11 +687,13 @@ static Gfx* QM_DrawNativeFloors(PlayState* play,Gfx* dl,int m,int f,float x,floa
 }
 extern u8 gAreaGsFlags[];
 /* Native pulse: z_kaleido_map_PAL.c, 20 integer steps per phase.
- * Keep a private TLUT for every phase. The unmodified CI4 room index is
- * used directly instead of registering mutable replacement textures.
+ * Keep a private TLUT for every phase. Use the native tracked room index
+ * directly, without registering mutable replacement textures. Index 0 is
+ * reserved for transparent pixels; index 14 is the native pulse slot.
  * Rear snapshots use a separate stable TLUT and never advance the pulse. */
 static u8 qmPulsePalettes[40][32],qmRearPalette[32];
 static int qmPulseIndex,qmPulseSession=-1;
+static int QM_IsRoomPaletteIndex(int index){return index>0 && index<14;}
 static void QM_BuildPulsePalettes(const u8* base,int roomIndex){
     static const int targets[2][3]={{0,80/8,255/8},{0,200/8,140/8}};
     int r=0,g=200/8,b=140/8,stage,timer,i=0;
@@ -703,12 +705,12 @@ static void QM_BuildPulsePalettes(const u8* base,int roomIndex){
         b-=(b-targets[stage][2])/timer;
         rgba16=((r&31)<<11)|((g&31)<<6)|((b&31)<<1)|1;
         memcpy(qmPulsePalettes[i],base,32);
-        if(roomIndex>=0 && roomIndex<14){
+        if(QM_IsRoomPaletteIndex(roomIndex)){
             qmPulsePalettes[i][2*roomIndex]=(u8)(rgba16>>8);
             qmPulsePalettes[i][2*roomIndex+1]=(u8)rgba16;
         }
     }
-    if(roomIndex>=0 && roomIndex<14){
+    if(QM_IsRoomPaletteIndex(roomIndex)){
         qmRearPalette[2*roomIndex]=qmPulsePalettes[0][2*roomIndex];
         qmRearPalette[2*roomIndex+1]=qmPulsePalettes[0][2*roomIndex+1];
     }
@@ -719,13 +721,16 @@ static int QM_MapPalette(PlayState* play,int m,int f,u8* palette){
     for(i=0;i<gMapData->maxPaletteCount[m] && i<14;i++){
         room=gMapData->paletteRoom[m][f][i];
         if(room<0 || room>=32 || !(gSaveContext.sceneFlags[m].rooms & gBitFlags[room]))continue;
-        k=gMapData->roomPalette[m][room];if(k<0 || k>=16)continue;
+        k=gMapData->roomPalette[m][room];if(!QM_IsRoomPaletteIndex(k))continue;
         palette[2*k]=2;palette[2*k+1]=0xBF;
     }
     if(f==VREG(30) && play->interfaceCtx.mapRoomNum>=0 && play->interfaceCtx.mapRoomNum<32 &&
        play->sceneNum>=SCENE_DEKU_TREE && play->sceneNum<=SCENE_TREASURE_BOX_SHOP){
-        k=gMapData->roomPalette[m][play->interfaceCtx.mapRoomNum];
-        if(k>=0 && k<14)return k;
+        /* Map_SetPaletteData tracks the native room palette before map-room
+         * remapping. Re-deriving it from mapRoomNum can select a different
+         * room or an unused zero entry (transparent background). */
+        k=play->interfaceCtx.mapPaletteIndex;
+        if(QM_IsRoomPaletteIndex(k) && palette[2*k]==2 && palette[2*k+1]==0xBF)return k;
     }
     return -1;
 }
