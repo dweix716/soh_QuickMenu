@@ -1,4 +1,4 @@
-/* QuickMenu v0.8.5.7: direction 0 up, 1 right, 2 down, 3 left. */
+/* QuickMenu v0.8.5.8: direction 0 up, 1 right, 2 down, 3 left. */
 extern void QuickMenu_ClearNativeMapTextures(void);
 static int qmMapFocus,qmMapFloor,qmMapSide,qmMapItem,qmPreviousMap,qmMapAvailable,qmSession;
 static float qmMapFrom;
