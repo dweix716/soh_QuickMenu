@@ -8,7 +8,7 @@ Quick access to items, equipment and dungeon maps in Ocarina of Time — without
 
 时之笛 PC 版游戏内快捷菜单：快速切换道具、装备与地牢地图。
 
-**Source / 当前源码 V0.9** · [Latest published build / 已发布版本](https://github.com/dweix716/soh_QuickMenu/releases/latest)
+**QuickMenu V0.9 (source / 当前源码)** · [V0.9 changelog / 更新说明](RELEASE_V0.9.md) · [Latest published build / 已发布版本](https://github.com/dweix716/soh_QuickMenu/releases/latest)
 
 ## v0.8.5.7 downloads / v0.8.5.7 正式版下载
 
@@ -16,6 +16,15 @@ Quick access to items, equipment and dungeon maps in Ocarina of Time — without
 | --- | --- | --- |
 | English | Dewey Charlie 9.3.2 | [Windows x64 ZIP](https://github.com/dweix716/soh_QuickMenu/releases/download/v0.8.5.7/soh_QuickMenu_v0.8.5.7_EN_9.3.2_Windows_x64.zip) |
 | 简体中文 | Shipwright-CN (9749ffb8) | [Windows x64 ZIP](https://github.com/dweix716/soh_QuickMenu/releases/download/v0.8.5.7/soh_QuickMenu_v0.8.5.7_CN_Windows_x64.zip) |
+
+## V0.9 highlights / 更新亮点
+
+- Dungeon room highlighting and chest marker fixes / 地牢房间闪烁及宝箱标记修复。
+- Classic Cross rear snapshot and broken Giant's Knife icon fixes / 经典十字后排缓存与折断巨人刀图标修复。
+- NoUI compatibility and safer inputs when returning from the dungeon map / NoUI 兼容及地图返回时的输入保护。
+- EXE-only distribution for both editions / 中英文发布包均只保留 EXE 和 BUILD_INFO.txt，保留原版资源。
+
+Both V0.9 Windows CI builds succeeded; final release packaging is pending. / V0.9 中英文 Windows 编译均已通过，正式发布包尚待上传。
 
 ## Screenshots / 实机截图
 
