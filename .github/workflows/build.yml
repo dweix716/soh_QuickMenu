@@ -61,6 +61,7 @@ jobs:
           $info = ConvertFrom-StringData -StringData (Get-Content -Raw -LiteralPath 'output-cn/BUILD_INFO.txt')
           $version = $info.QuickMenu
           if ($version -notmatch '^v[0-9]+(\.[0-9]+)+$') { throw 'Invalid build version' }
+          if ($info.Edition -ne 'CN' -or $info.GameVersion -ne '9.2.3' -or $info.BaseRelease -ne '9.2.3-cn-rc2' -or $info.Upstream -ne '9749ffb8a31b5cd61f754f3aea564192e52565c6') { throw 'Invalid CN base game metadata' }
           $name = "soh_QuickMenu_$version.exe"
           if ($info.File -ne $name -or $info.Source -ne $env:GITHUB_SHA) { throw 'Build metadata mismatch' }
           $exe = Join-Path 'output-cn' $name

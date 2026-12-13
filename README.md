@@ -38,10 +38,12 @@ QuickMenu is an unofficial quality-of-life modification for Ship of Harkinian. I
 
 ### Installation
 
-1. Install the matching base game: [official English Dewey Charlie 9.3.2](https://github.com/HarbourMasters/Shipwright/releases/tag/9.3.2) or [Shipwright-CN](https://github.com/wonderfulnx/Shipwright/tree/9749ffb8a31b5cd61f754f3aea564192e52565c6).
+1. Install [official English Dewey Charlie 9.3.2](https://github.com/HarbourMasters/Shipwright/releases/tag/9.3.2) or [Shipwright-CN 9.2.3-cn-rc2](https://github.com/wonderfulnx/Shipwright-CN/releases/tag/9.2.3-cn-rc2) in separate folders.
 2. Set up the game with your own legally acquired game resources. Back up your saves and settings.
-3. Download the corresponding QuickMenu ZIP above and extract the executable into the existing game directory.
-4. Run the QuickMenu executable. Keep the original executable and the matching original `soh.o2r` and other game resources. Do not mix English and Chinese base-game resources.
+3. Confirm that the original `soh.exe` starts. Copy only the matching QuickMenu EXE into the same folder. Keep the original executable and resources.
+4. Launch QuickMenu from the game folder. Both build workflows distribute the EXE and `BUILD_INFO.txt` only. If you have an older ZIP that includes `soh.o2r`, leave that file in the ZIP.
+
+If startup reports `soh.o2r is outdated`, check the launcher's working directory and use the original `soh.o2r` for that edition. The English and Chinese files share a name but require different game versions. This check does not require regenerating `oot.o2r` or deleting saves.
 
 ### Controls and configuration
 
@@ -71,10 +73,12 @@ QuickMenu 是为《塞尔达传说：时之笛》PC 移植版 Ship of Harkinian 
 
 ### 安装方法
 
-1. 安装对应版本的游戏：[英文原版 Dewey Charlie 9.3.2](https://github.com/HarbourMasters/Shipwright/releases/tag/9.3.2) 或 [Shipwright-CN 中文版](https://github.com/wonderfulnx/Shipwright/tree/9749ffb8a31b5cd61f754f3aea564192e52565c6)。
+1. 安装 [Shipwright-CN 中文版 9.2.3-cn-rc2](https://github.com/wonderfulnx/Shipwright-CN/releases/tag/9.2.3-cn-rc2) 或 [英文原版 Dewey Charlie 9.3.2](https://github.com/HarbourMasters/Shipwright/releases/tag/9.3.2)。中英文版请分目录安装。
 2. 使用自己合法取得的游戏资源完成游戏配置，备份存档和设置。
-3. 下载上方对应版本的 ZIP，将 QuickMenu EXE 解压至原游戏目录。
-4. 运行 QuickMenu EXE。保留原版 EXE、对应版本的原版 `soh.o2r` 及其他游戏资源，无需替换资源包。不要混用中英文版本资源。
+3. 先确认原版 `soh.exe` 可以启动，再把对应的 QuickMenu EXE 放到它旁边。保留原版 EXE 和游戏资源。
+4. 直接从游戏目录启动 QuickMenu。中英文构建包均只提供 EXE 和 `BUILD_INFO.txt`。若旧版压缩包中含有 `soh.o2r`，请勿解压覆盖。
+
+若提示 `soh.o2r is outdated`，请检查快捷方式的“起始位置”，并使用对应原版自带的 `soh.o2r`。中英文资源同名，所需游戏版本不同。此报错无需重新生成 `oot.o2r` 或删除存档。
 
 ### 默认操作与设置
 

@@ -41,8 +41,6 @@ jobs:
           $exe = Join-Path 'output-en' $name
           if ((Get-Item -LiteralPath $exe).Length -lt 1MB) { throw 'Executable too small' }
           if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $info.SHA256) { throw 'Checksum mismatch' }
-          if ((Get-Item -LiteralPath 'output-en/soh.o2r').Length -le 0) { throw 'Empty soh.o2r' }
-          if ((Get-FileHash -LiteralPath 'output-en/soh.o2r' -Algorithm SHA256).Hash -ne $info.ResourceSHA256) { throw 'Resource checksum mismatch' }
           "name=soh_QuickMenu_$($info.QuickMenu)_EN_9.3.2_Windows_x64" >> $env:GITHUB_OUTPUT
           "exe=$exe" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v6
@@ -50,7 +48,6 @@ jobs:
           name: ${{ steps.artifact.outputs.name }}
           path: |
             ${{ steps.artifact.outputs.exe }}
-            output-en/soh.o2r
             output-en/BUILD_INFO.txt
           if-no-files-found: error
           retention-days: 7

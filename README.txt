@@ -1,7 +1,9 @@
-QuickMenu V0.9 — EN 9.3.2 / CN
+QuickMenu V0.9 — EN 9.3.2 / CN 9.2.3-cn-rc2
 
 本版基于 v0.8.5.8，保留当前房间闪烁修复。中英文构建沿用各自的上游提交和 GitHub Actions 工作流。
 中文输出 soh_QuickMenu_V0.9.exe，英文输出 soh_QuickMenu_V0.9_EN_9.3.2.exe。
+中英文下载包均只含对应 EXE 和 BUILD_INFO.txt。编译期间生成的 soh.o2r 留在构建目录。
+安装时只复制 EXE，保留对应原版的 soh.o2r。中英文版请分目录安装。
 
 实机回归步骤
 1. 持有指南针时，在普通地牢确认已开宝箱隐藏、未开宝箱可见。进入 Boss 房间后切换楼层，应隐藏全部宝箱并保留 Boss 标记。

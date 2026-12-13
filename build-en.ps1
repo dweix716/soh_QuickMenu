@@ -51,9 +51,6 @@ if (-not (Test-Path $exe -PathType Leaf)) { throw "Compiled EXE not found: $exe"
 $out = Join-Path $PSScriptRoot 'output-en'; New-Item -ItemType Directory -Path $out -Force | Out-Null
 $dest = Join-Path $out "soh_QuickMenu_${version}_EN_9.3.2.exe"
 Copy-Item $exe $dest -Force
-$otr = Join-Path $build 'soh\soh.o2r'
-if (-not (Test-Path -LiteralPath $otr -PathType Leaf)) { throw "Missing English soh.o2r: $otr" }
-Copy-Item -LiteralPath $otr -Destination (Join-Path $out 'soh.o2r') -Force
 $sha = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
-@("GameVersion=9.3.2", "ResourceSHA256=$((Get-FileHash -LiteralPath (Join-Path $out 'soh.o2r') -Algorithm SHA256).Hash)", "QuickMenu=$version", "Revision=quickmenu-v0.9", "Edition=EN", "Upstream=$commit", "Source=$env:GITHUB_SHA", "SHA256=$sha", "File=$(Split-Path $dest -Leaf)") | Set-Content -LiteralPath (Join-Path $out 'BUILD_INFO.txt') -Encoding utf8
+@("GameVersion=9.3.2", "QuickMenu=$version", "Revision=quickmenu-v0.9", "Edition=EN", "Upstream=$commit", "Source=$env:GITHUB_SHA", "SHA256=$sha", "File=$(Split-Path $dest -Leaf)") | Set-Content -LiteralPath (Join-Path $out 'BUILD_INFO.txt') -Encoding utf8
 Write-Host "BUILD SUCCESS: $dest (SHA256 $sha)"
