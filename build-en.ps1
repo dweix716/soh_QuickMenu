@@ -1,6 +1,6 @@
 param([string]$WorkDir = "$PSScriptRoot\work-en-9.3.2", [switch]$ReuseCache)
 $ErrorActionPreference = 'Stop'
-$version = 'V0.9'
+$version = 'V0.9.1'
 $commit = '682e2695c1e6d52cec35a6ff558f5361957fdaec'
 function Run-Native { param([string]$Command,[string[]]$Arguments) & $Command @Arguments; if ($LASTEXITCODE -ne 0) { throw "${Command} failed: $LASTEXITCODE" } }
 $WorkDir = [IO.Path]::GetFullPath($WorkDir)
@@ -52,5 +52,5 @@ $out = Join-Path $PSScriptRoot 'output-en'; New-Item -ItemType Directory -Path $
 $dest = Join-Path $out "soh_QuickMenu_${version}_EN_9.3.2.exe"
 Copy-Item $exe $dest -Force
 $sha = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
-@("GameVersion=9.3.2", "QuickMenu=$version", "Revision=quickmenu-v0.9", "Edition=EN", "Upstream=$commit", "Source=$env:GITHUB_SHA", "SHA256=$sha", "File=$(Split-Path $dest -Leaf)") | Set-Content -LiteralPath (Join-Path $out 'BUILD_INFO.txt') -Encoding utf8
+@("GameVersion=9.3.2", "QuickMenu=$version", "Revision=quickmenu-v0.9.1-pause-hud", "Edition=EN", "Upstream=$commit", "Source=$env:GITHUB_SHA", "SHA256=$sha", "File=$(Split-Path $dest -Leaf)") | Set-Content -LiteralPath (Join-Path $out 'BUILD_INFO.txt') -Encoding utf8
 Write-Host "BUILD SUCCESS: $dest (SHA256 $sha)"

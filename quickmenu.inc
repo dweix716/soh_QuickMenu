@@ -1,9 +1,12 @@
-/* QuickMenu V0.9: direction 0 up, 1 right, 2 down, 3 left. */
+/* QuickMenu V0.9.1: direction 0 up, 1 right, 2 down, 3 left. */
 extern void QuickMenu_ClearNativeMapTextures(void);
 static int qmMapFocus,qmMapFloor,qmMapSide,qmMapItem,qmPreviousMap,qmMapAvailable,qmSession;
 static float qmMapFrom;
 static u32 qmMapStart;
 static int qmAudioOwned;
+/* Per logical frame, exactly the same decision that suppresses Play_Update. */
+static int qmGameplayPaused;
+int QuickMenu_IsGameplayPaused(void){return qmGameplayPaused;}
 static int qmOpen, qmPreviousR3, qmDir=-1, qmIndex=-1, qmLastDir=-1, qmLastIndex=-1, qmStick=-1;
 static u32 qmRepeatDue;
 static int qmRepeatInterval;
@@ -493,7 +496,8 @@ int QuickMenu_GetCenterSlot(void){return QuickMenu_GetSlot(qmLastDir,qmLastIndex
 int QuickMenu_GetDir(void){return qmDir;}
 int QuickMenu_GetIndex(void){return qmIndex;}
 int QuickMenu_GetCenter(void){return QuickMenu_GetItem(qmLastDir,qmLastIndex);}
-void QuickMenu_Reset(void){QM_ClearFeedback();QM_ClearAnimation();qmMapAvailable=qmMapFocus=0;qmMapFrom=0;qmSession++;qmPreviousR3=qmPreviousMap=0;}
+void QuickMenu_Reset(void){
+    qmGameplayPaused=0;QM_ClearFeedback();QM_ClearAnimation();qmMapAvailable=qmMapFocus=0;qmMapFrom=0;qmSession++;qmPreviousR3=qmPreviousMap=0;}
 
 /* V0.8.5.2: one native world snapshot, one world-only blur, two independent
  * rear composites. Never use a copy until the renderer confirms completion.
