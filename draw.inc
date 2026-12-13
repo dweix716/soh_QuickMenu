@@ -323,6 +323,14 @@ static void QM_DrawCenterScroll(PlayState* play,int cx,int cy,int left,int right
 extern int QuickMenu_Session(void),QuickMenu_RepeatMs(void),QuickMenu_ClassicStick(void);
 extern u32 QuickMenu_RepeatDeadline(void);
 static int qmDrawSession=-1,qmClassicInit,qmClassicTarget[4];
+/* Inactive arms retain their scroll windows when the cursor changes arms.
+ * Only the settled destinations belong in the rear snapshot cache key. */
+void QuickMenu_GetClassicTargets(int targets[4]){
+    if(qmDrawSession==QuickMenu_Session() && qmClassicInit)
+        memcpy(targets,qmClassicTarget,sizeof(qmClassicTarget));
+    else
+        memset(targets,0,sizeof(qmClassicTarget));
+}
 static float qmClassicWindow[4],qmCursorX,qmCursorY,qmCursorSize;
 static u32 qmClassicTick;
 typedef struct { float from,speed,correction,slope; int target,duration,motion,dir,interval; u32 start; } QM_ClassicTrack;
@@ -755,6 +763,12 @@ void QuickMenu_ClearNativeMapTextures(void){
     }
     qmMapTextureIndex=-1;qmMapTextureAlt=-1;
 }
+static int QM_ShowChest(PlayState* play,int flag){
+    /* As in the native pause map, boss scenes have their own chest flags
+     * and cannot report the parent dungeon's opened chests. */
+    if(play->sceneNum>=SCENE_DEKU_TREE_BOSS && play->sceneNum<=SCENE_SHADOW_TEMPLE_BOSS)return 0;
+    return flag<0 || !Flags_GetTreasure(play,flag);
+}
 static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
     int m=gSaveContext.mapIndex,f=QuickMenu_MapFloor(),i,j,idx,lang=gSaveContext.language;
     int a=(int)(255.0f*(rear?1.0f:QuickMenu_MapFrontAlpha())*opacity+0.5f);
@@ -823,7 +837,7 @@ static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
             if(xx<0 || xx>96 || yy<0 || yy>85)continue;
             if(xx<4)xx=4;if(xx>92)xx=92;if(yy<4)yy=4;if(yy>81)yy=81;
             if(marks[i].markType==PAUSE_MAP_MARK_CHEST){
-                if(pt->chestFlag>=0 && Flags_GetTreasure(play,pt->chestFlag))continue;
+                if(!QM_ShowChest(play,pt->chestFlag))continue;
                 gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);gDPSetPrimColor(dl++,0,0,255,255,255,a);
                 gDPLoadTextureBlock(dl++,gMapChestIconTex,G_IM_FMT_RGBA,G_IM_SIZ_16b,8,8,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
                 dl=QM_Quad(play,dl,mapX+xx-4,mapY+yy-4,8,8,8,8);

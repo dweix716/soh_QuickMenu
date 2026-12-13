@@ -8,9 +8,9 @@ Quick access to items, equipment and dungeon maps in Ocarina of Time — without
 
 时之笛 PC 版游戏内快捷菜单：快速切换道具、装备与地牢地图。
 
-**[Latest release / 最新版本 v0.8.5.7](https://github.com/dweix716/soh_QuickMenu/releases/tag/v0.8.5.7)**
+**Source / 当前源码 V0.9** · [Latest published build / 已发布版本](https://github.com/dweix716/soh_QuickMenu/releases/latest)
 
-## Downloads / 下载
+## v0.8.5.7 downloads / v0.8.5.7 正式版下载
 
 | Edition / 版本 | Base game / 游戏版本 | Download / 下载 |
 | --- | --- | --- |
@@ -50,6 +50,8 @@ QuickMenu is an unofficial quality-of-life modification for Ship of Harkinian. I
 | R3 (right stick click) | Open / close QuickMenu |
 | L3 (left stick click) | Switch item / dungeon map focus while QuickMenu is open |
 
+In V0.9, you can navigate while returning from the map. Wait until items are in front before pressing A, C or the D-pad to equip or change bindings. Earlier presses are discarded.
+
 - Settings: **Enhancements → Items → QuickMenu**
 - Bindings: **Settings → Controls → Configure Controller → QuickMenu**
 
@@ -80,6 +82,8 @@ QuickMenu 是为《塞尔达传说：时之笛》PC 移植版 Ship of Harkinian 
 | --- | --- |
 | R3（右摇杆按下） | 打开 / 关闭快捷菜单 |
 | L3（左摇杆按下） | 菜单开启时切换道具与地牢地图焦点 |
+
+V0.9 从地图切回道具时可以提前移动摇杆。等道具回到前景后，再按 A、C 键或十字键装备或更改绑定。提前按下的确认键不会延后执行。
 
 - 功能设置：Enhancements → Items → QuickMenu
 - 按键设置：Settings → Controls → Configure Controller → QuickMenu

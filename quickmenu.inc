@@ -1,4 +1,4 @@
-/* QuickMenu v0.8.5.8: direction 0 up, 1 right, 2 down, 3 left. */
+/* QuickMenu V0.9: direction 0 up, 1 right, 2 down, 3 left. */
 extern void QuickMenu_ClearNativeMapTextures(void);
 static int qmMapFocus,qmMapFloor,qmMapSide,qmMapItem,qmPreviousMap,qmMapAvailable,qmSession;
 static float qmMapFrom;
@@ -135,6 +135,14 @@ static void QM_Add(int d,int item,int slot,int type,int value) {
     int n=qmCount[d]; if(n>=32)return;
     qmEntries[d][n].item=item; qmEntries[d][n].slot=slot; qmEntries[d][n].type=type; qmEntries[d][n].value=value; qmCount[d]++;
 }
+/* The broken knife shares equipment value 3 with the intact blade. */
+static int QM_EquipmentItem(int type,int value) {
+    int item=ITEM_SWORD_KOKIRI+type*3+value-1;
+    if(item==ITEM_SWORD_BGS && !gSaveContext.bgsFlag &&
+       CHECK_OWNED_EQUIP_ALT(EQUIP_TYPE_SWORD,EQUIP_INV_SWORD_BROKENGIANTKNIFE))
+        return ITEM_SWORD_KNIFE;
+    return item;
+}
 static void QM_Refresh(void) {
     static const int rightSlots[]={SLOT_STICK,SLOT_SLINGSHOT,SLOT_BOOMERANG,SLOT_BOW,SLOT_BOMB,SLOT_BOMBCHU,SLOT_HOOKSHOT,SLOT_NUT,SLOT_HAMMER,SLOT_BEAN,SLOT_BOTTLE_1,SLOT_BOTTLE_2,SLOT_BOTTLE_3,SLOT_BOTTLE_4,SLOT_TRADE_ADULT};
     static const int leftSlots[]={SLOT_DINS_FIRE,SLOT_FARORES_WIND,SLOT_NAYRUS_LOVE};
@@ -142,7 +150,7 @@ static void QM_Refresh(void) {
     for(t=0;t<4;t++)for(v=1;v<=3;v++) {
         if(t==EQUIP_TYPE_BOOTS && v==1 && !LINK_IS_ADULT)continue;
         if((CHECK_OWNED_EQUIP(t,v-1) || (t==EQUIP_TYPE_BOOTS && v==1 && LINK_IS_ADULT)) && CHECK_AGE_REQ_EQUIP(t,v))
-            QM_Add(t==EQUIP_TYPE_BOOTS?3:t==EQUIP_TYPE_TUNIC?2:0,ITEM_SWORD_KOKIRI+t*3+v-1,-1,t,v);
+            QM_Add(t==EQUIP_TYPE_BOOTS?3:t==EQUIP_TYPE_TUNIC?2:0,QM_EquipmentItem(t,v),-1,t,v);
     }
     for(i=0;i<ARRAY_COUNT(rightSlots);i++) {
         s=rightSlots[i];item=gSaveContext.inventory.items[s];
@@ -323,7 +331,7 @@ static void QM_Confirm(PlayState* play,int key) {
          * the current equipment confirms it rather than toggling it off. */
         Inventory_ChangeEquipment(type,value);
         if(type==EQUIP_TYPE_SWORD) {
-            if(item==ITEM_SWORD_BGS && !gSaveContext.bgsFlag && CHECK_OWNED_EQUIP_ALT(EQUIP_TYPE_SWORD,EQUIP_INV_SWORD_BROKENGIANTKNIFE))item=ITEM_SWORD_KNIFE;
+            item=QM_EquipmentItem(type,value);
             gSaveContext.equips.buttonItems[0]=item;gSaveContext.infTable[29]=0;
             if(item==ITEM_SWORD_BGS && gSaveContext.bgsFlag)gSaveContext.swordHealth=8;
             Interface_LoadItemIcon1(play,0);
@@ -422,7 +430,18 @@ static int QM_Tick(PlayState* play) {
     qmMapAvailable=QM_MapSupported(play);if(!qmMapAvailable){qmMapFocus=0;qmMapFrom=0;}
     /* Menu toggle wins if both logical shortcuts fire together. */
     if(edge)mapEdge=0;
-    if(!p || gSaveContext.gameMode!=GAMEMODE_NORMAL || play->pauseCtx.state || play->pauseCtx.debugState || R_PAUSE_MENU_MODE!=0 || play->msgCtx.msgMode!=MSGMODE_NONE || Play_InCsMode(play) || play->transitionTrigger!=TRANS_TRIGGER_OFF || play->transitionMode!=TRANS_MODE_OFF || play->gameOverCtx.state!=GAMEOVER_INACTIVE || (p->stateFlags2 & PLAYER_STATE2_OCARINA_PLAYING) || (p->stateFlags1 & (PLAYER_STATE1_DEAD|PLAYER_STATE1_GETTING_ITEM|PLAYER_STATE1_START_CHANGING_HELD_ITEM))) {if(play->pauseCtx.state)qmAudioOwned=0;QM_InvalidateBlur();QM_ClearAnimation();qmMapFocus=0;qmMapFrom=0;return 0;}
+    /* Interface_Draw skips the entire HUD under NoUI. Keep sampling edges
+     * above, but release our pause even if the effect starts mid-menu. */
+    if(!p || gSaveContext.gameMode!=GAMEMODE_NORMAL || GameInteractor_NoUIActive() ||
+       play->pauseCtx.state || play->pauseCtx.debugState || R_PAUSE_MENU_MODE!=0 ||
+       play->msgCtx.msgMode!=MSGMODE_NONE || Play_InCsMode(play) ||
+       play->transitionTrigger!=TRANS_TRIGGER_OFF || play->transitionMode!=TRANS_MODE_OFF ||
+       play->gameOverCtx.state!=GAMEOVER_INACTIVE || (p->stateFlags2 & PLAYER_STATE2_OCARINA_PLAYING) ||
+       (p->stateFlags1 & (PLAYER_STATE1_DEAD|PLAYER_STATE1_GETTING_ITEM|PLAYER_STATE1_START_CHANGING_HELD_ITEM))) {
+        if(play->pauseCtx.state)qmAudioOwned=0;
+        QM_InvalidateBlur();QM_ClearAnimation();qmMapFocus=0;qmMapFrom=0;
+        return 0;
+    }
     QM_Animate();
     if(mapEdge && qmMapAvailable && qmOpen && !edge){QM_MapSwitch(!qmMapFocus);return 1;}
     if(edge){
@@ -452,6 +471,9 @@ static int QM_Tick(PlayState* play) {
             if(oldDir!=qmDir || oldIndex!=qmIndex){QM_Remember();QM_Sound(NA_SE_SY_CURSOR);}
         }
     }
+    /* During the L3 return, allow navigation but discard confirmation
+     * edges until the item layer is visible in front, including reversals. */
+    if(qmMapAvailable && QuickMenu_MapBlend()>=0.5f)return 1;
     if(in->press.button & BTN_A)QM_Confirm(play,-1);
     for(k=0;k<(CVarGetInteger(CVAR_ENHANCEMENT("DpadEquips"),0)?7:3);k++)if(in->press.button & keys[k]){QM_Confirm(play,k);break;}
     return 1;
@@ -481,12 +503,14 @@ extern void FB_QuickMenuDraw(Gfx** gfxp,s32 fb,u8 alpha);
 extern void FB_QuickMenuBlur(Gfx** gfxp,s32 fb,int strength);
 extern void QuickMenu_DrawRearSnapshot(PlayState* play,int role);
 extern int QuickMenu_RearItemsSettled(void);
+extern void QuickMenu_GetClassicTargets(int targets[4]);
 typedef struct {
     int session,w,h,left,right,msaa,strength,alt,mirror,scene;
     int floor,language,mapSize,mapX,mapY,mapOpacity,mapIndex,mapRoom,mapItems,mq;
     u32 visitedRooms,visitedFloors,treasure;
     int iconSize,centerSize,gap,x,y,count,arrow,ammo,key,repeat,scroll,wrap;
     int dir,index,lastDir,lastIndex,axis,target[2],dpad;
+    int classicTargets[4];
     u32 itemsRevision;
 } QM_BlurKey;
 typedef struct { QM_BlurKey key; u8 copied; int requested; } QM_BlurCache;
@@ -547,6 +571,7 @@ static int QM_BuildBlurKey(QM_BlurKey* k,int role,PlayState* play){
         k->repeat=QM_RepeatMs();k->scroll=qmScrollMode;k->wrap=qmWrapMode;
         k->dir=qmDir;k->index=qmIndex;k->lastDir=qmLastDir;k->lastIndex=qmLastIndex;
         k->axis=qmAxis;k->target[0]=qmAxisTarget[0];k->target[1]=qmAxisTarget[1];
+        if(!qmScrollMode)QuickMenu_GetClassicTargets(k->classicTargets);
         k->dpad=CVarGetInteger(CVAR_ENHANCEMENT("DpadEquips"),0);k->itemsRevision=QM_ItemRevision();
     }
     return 1;
