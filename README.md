@@ -8,25 +8,31 @@ Quick access to items, equipment and dungeon maps in Ocarina of Time — without
 
 时之笛 PC 版游戏内快捷菜单：快速切换道具、装备与地牢地图。
 
-**QuickMenu V0.9 — Latest stable release / 当前正式版** · [V0.9 changelog / 更新说明](RELEASE_V0.9.md) · [Latest published build / 已发布版本](https://github.com/dweix716/soh_QuickMenu/releases/latest)
+**QuickMenu V0.9.1 — Latest stable release / 当前正式版** · [V0.9.1 changelog / 更新说明](RELEASE_V0.9.1.md) · [Latest published build / 已发布版本](https://github.com/dweix716/soh_QuickMenu/releases/latest)
 
-## V0.9 downloads / V0.9 正式版下载
+## V0.9.1 downloads / V0.9.1 正式版下载
 
 | Edition / 版本 | Base game / 游戏版本 | Download / 下载 |
 | --- | --- | --- |
-| English | Dewey Charlie 9.3.2 | [Windows x64 ZIP](https://github.com/dweix716/soh_QuickMenu/releases/download/v0.9/soh_QuickMenu_V0.9_EN_9.3.2_Windows_x64.zip) |
-| 简体中文 | Shipwright-CN 9.2.3-cn-rc2 | [Windows x64 ZIP](https://github.com/dweix716/soh_QuickMenu/releases/download/v0.9/soh_QuickMenu_V0.9_CN_Windows_x64.zip) |
+| English | Dewey Charlie 9.3.2 | [Windows x64 ZIP](https://github.com/dweix716/soh_QuickMenu/releases/download/v0.9.1/soh_QuickMenu_V0.9.1_EN_9.3.2_Windows_x64.zip) |
+| 简体中文 | Shipwright-CN 9.2.3-cn-rc2 | [Windows x64 ZIP](https://github.com/dweix716/soh_QuickMenu/releases/download/v0.9.1/soh_QuickMenu_V0.9.1_CN_Windows_x64.zip) |
 
-[V0.9 release / 正式发布页面](https://github.com/dweix716/soh_QuickMenu/releases/tag/v0.9) · [Previous releases / 历史版本](https://github.com/dweix716/soh_QuickMenu/releases)
+[V0.9.1 release / 正式发布页面](https://github.com/dweix716/soh_QuickMenu/releases/tag/v0.9.1) · [Previous releases / 历史版本](https://github.com/dweix716/soh_QuickMenu/releases)
 
-## V0.9 highlights / 更新亮点
+## V0.9.1 highlights / 更新亮点
+
+- Hide horse stamina and horseback archery score HUD while QuickMenu pauses gameplay / 暂停时隐藏骑马加速胡萝卜与骑射分数 HUD。
+- Guard relevant native HUD timers and Time Sync while paused / 暂停期间保护相关原版 HUD 计时器及 Time Sync。
+- Retains all V0.9 features and fixes / 保留 V0.9 全部功能和修复。
+
+### V0.9 highlights / 上一版更新亮点
 
 - Dungeon room highlighting and chest marker fixes / 地牢房间闪烁及宝箱标记修复。
 - Classic Cross rear snapshot and broken Giant's Knife icon fixes / 经典十字后排缓存与折断巨人刀图标修复。
 - NoUI compatibility and safer inputs when returning from the dungeon map / NoUI 兼容及地图返回时的输入保护。
 - EXE-only distribution for both editions / 中英文发布包均只保留 EXE 和 BUILD_INFO.txt，保留原版资源。
 
-V0.9 is officially released with both Windows x64 downloads available. / V0.9 已正式发布，中英文 Windows x64 下载包均已上传。
+V0.9.1 is officially released; both Windows x64 CI builds and archive/executable hashes have been verified. / V0.9.1 已正式发布，中英文 Windows x64 编译均通过，压缩包及 EXE 哈希已校验。
 
 ## Screenshots / 实机截图
 
@@ -63,7 +69,7 @@ If startup reports `soh.o2r is outdated`, check the launcher's working directory
 | R3 (right stick click) | Open / close QuickMenu |
 | L3 (left stick click) | Switch item / dungeon map focus while QuickMenu is open |
 
-In V0.9, you can navigate while returning from the map. Wait until items are in front before pressing A, C or the D-pad to equip or change bindings. Earlier presses are discarded.
+Since V0.9, you can navigate while returning from the map. Wait until items are in front before pressing A, C or the D-pad to equip or change bindings. Earlier presses are discarded.
 
 - Settings: **Enhancements → Items → QuickMenu**
 - Bindings: **Settings → Controls → Configure Controller → QuickMenu**
@@ -98,7 +104,7 @@ QuickMenu 是为《塞尔达传说：时之笛》PC 移植版 Ship of Harkinian 
 | R3（右摇杆按下） | 打开 / 关闭快捷菜单 |
 | L3（左摇杆按下） | 菜单开启时切换道具与地牢地图焦点 |
 
-V0.9 从地图切回道具时可以提前移动摇杆。等道具回到前景后，再按 A、C 键或十字键装备或更改绑定。提前按下的确认键不会延后执行。
+自 V0.9 起，从地图切回道具时可以提前移动摇杆。等道具回到前景后，再按 A、C 键或十字键装备或更改绑定。提前按下的确认键不会延后执行。
 
 - 功能设置：Enhancements → Items → QuickMenu
 - 按键设置：Settings → Controls → Configure Controller → QuickMenu
