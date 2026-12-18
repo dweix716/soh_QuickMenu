@@ -1,3 +1,13 @@
+QuickMenu V0.9.1 — EN 9.3.2 / CN 9.2.3-cn-rc2
+
+V0.9.1 基于 V0.9，修复快捷菜单暂停期间的骑马胡萝卜和骑射分数 HUD、相关原版 HUD 计时器及 Time Sync 更新。两版 Windows CI 均已成功，正式 ZIP 和 EXE SHA256 均已验证。
+中文输出 soh_QuickMenu_V0.9.1.exe，英文输出 soh_QuickMenu_V0.9.1_EN_9.3.2.exe；两个 ZIP 均只含对应 EXE 与 BUILD_INFO.txt，不包含任何 O2R 或 ROM。安装时保留对应原版资源。
+源码构建提交 aea83dfd6ffe9a387d58a7be976985c266500ba2。
+正式发布：https://github.com/dweix716/soh_QuickMenu/releases/tag/v0.9.1
+实机回归建议：骑马时打开菜单、骑射小游戏中打开菜单、相关计时器与 Time Sync 打开/关闭时检查暂停与恢复；保留之前版本的回归项目。CI 编译成功不等于全部实机回归完成。
+
+以下为历史 V0.9 及更早开发记录。
+
 QuickMenu V0.9 — EN 9.3.2 / CN 9.2.3-cn-rc2
 
 本版基于 v0.8.5.8，保留当前房间闪烁修复。中英文构建沿用各自的上游提交和 GitHub Actions 工作流。
