@@ -52,13 +52,24 @@ u32 gBitFlags[32]={1};
         source += part(menu, "static float QM_Unit(", "static float QM_Progress")
         source += part(menu, "static int qmScrollMode", "static void QM_Confirm")
         source += part(draw, "static float QM_ArmFirst", "static float QM_ArmExtent")
-        source += part(draw, "typedef struct { float offset,scale", "/* Six four-segment")
+        source += part(draw, "typedef struct { float offset,scale", "enum { QM_RING_EDGES")
+        source += part(draw, "enum { QM_RING_EDGES", "static void QM_DrawBubble")
         source += part(draw, "static int QM_IsRoomPaletteIndex", "\n")
         source += "\n"
         source += part(draw, "static int QM_MapPalette", "/* Native pause")
         source += r"""
 int main(void){
     int entry;
+    assert(QM_RING_EDGES==64);
+    for(int i=0;i<=QM_RING_EDGES;i++){
+        float x,y,mx,my;
+        QM_RingPoint(i,&x,&y);
+        QM_RingPoint(QM_RING_EDGES-i,&mx,&my);
+        assert(fabsf(x+mx)<.00001f && fabsf(y-my)<.00001f);
+        float r=hypotf(x,y);
+        assert(fabsf(r-((i==0||i==QM_RING_EDGES)?1.36f:1.f))<.00001f);
+        if(i==1)assert(fabsf(y-.965925826f)<.00001f);
+    }
     qmWrapMode=1; QM_AxisInit();
     assert(qmAxis==0 && qmAxisTarget[1]==3);
     QM_AxisMove(0,100,125,0);

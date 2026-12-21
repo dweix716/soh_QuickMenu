@@ -60,7 +60,7 @@ static void QM_DrawDiamond(PlayState* play,float x,float y,int size,int alpha){
     CLOSE_DISPS(play->state.gfxCtx);
 }
 /* Equilateral triangle, upright, 25% of icon width, fixed. */
-static void QM_DrawEquipped(PlayState* play,float x,float y,int size,int alpha,float pulse){
+static void QM_DrawEquipped(PlayState* play,float x,float y,float size,int alpha,float pulse){
     float base=size*0.25f,w=base*(1.0f+0.65f*pulse);
     float cx=x+base*0.25f,cy=y+base*0.25f;
     float rad=w*0.57735027f;int i,k;
@@ -80,7 +80,7 @@ static void QM_DrawEquipped(PlayState* play,float x,float y,int size,int alpha,f
 }
 static int qmItemsRear;
 static float qmItemsOpacity=1.0f;
-static void QM_DrawIcon(PlayState* play,int item,int slot,float px,float py,int size,int alpha,int selected,int equipped,int fade,int id,float equipPulse){
+static void QM_DrawIcon(PlayState* play,int item,int slot,float px,float py,float size,int alpha,int selected,int equipped,int fade,int id,float equipPulse){
     int x=0,y=0;int ammo=-1,k,len=0,digits[4],key=-1,bs=QM_CFG("KeySize",12,8,24);
     float bx,by,drawSize,dot,off,pulse=QuickMenu_GetBindFeedback(slot);
     const char* arrows[]={gOcarinaBtnIconCLeftTex,gOcarinaBtnIconCDownTex,gOcarinaBtnIconCRightTex};
@@ -88,13 +88,15 @@ static void QM_DrawIcon(PlayState* play,int item,int slot,float px,float py,int 
     fade=(int)(fade*qmItemsOpacity+0.5f);
     if(fade<=0)return;
     alpha=alpha*fade/255;
-    if(bs>size)bs=size;
+    if(bs>size)bs=(int)size;
     /* Stable rank ID allows the engine to interpolate the matrix across
      * original game frames; all overlays share the same translation. */
     FrameInterpolation_RecordOpenChild("QuickMenuIcon",id);
     Matrix_Push();
     Matrix_Translate(px-160.0f-size*0.5f,120.0f-py+size*0.5f,0.0f,MTXMODE_NEW);
-    Matrix_Scale(1.0f/16.0f,1.0f/16.0f,1.0f,MTXMODE_APPLY);
+    /* Constant local quad: size belongs to the interpolated matrix. */
+    Matrix_Push();
+    Matrix_Scale(size/512.0f,size/512.0f,1.0f,MTXMODE_APPLY);
     OPEN_DISPS(play->state.gfxCtx);
     gSPMatrix(OVERLAY_DISP++,MATRIX_NEWMTX(play->state.gfxCtx),G_MTX_MODELVIEW|G_MTX_LOAD);
     gDPSetAlphaCompare(OVERLAY_DISP++,G_AC_NONE);
@@ -103,13 +105,17 @@ static void QM_DrawIcon(PlayState* play,int item,int slot,float px,float py,int 
     gDPPipeSync(OVERLAY_DISP++);gDPSetPrimColor(OVERLAY_DISP++,0,0,255,255,255,alpha);
     gDPSetCombineMode(OVERLAY_DISP++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);
     gDPLoadTextureBlock(OVERLAY_DISP++,gItemIcons[item],G_IM_FMT_RGBA,G_IM_SIZ_32b,32,32,0,G_TX_NOMIRROR|G_TX_WRAP,G_TX_NOMIRROR|G_TX_WRAP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
-    OVERLAY_DISP=QM_Quad(play,OVERLAY_DISP,x,y,size,size,32,32);
+    OVERLAY_DISP=QM_Quad(play,OVERLAY_DISP,x,y,32,32,32,32);
+    /* Restore HUD units for ammo, bindings and the equipment marker. */
+    Matrix_Pop();
+    Matrix_Scale(1.0f/16.0f,1.0f/16.0f,1.0f,MTXMODE_APPLY);
+    gSPMatrix(OVERLAY_DISP++,MATRIX_NEWMTX(play->state.gfxCtx),G_MTX_MODELVIEW|G_MTX_LOAD);
     CLOSE_DISPS(play->state.gfxCtx);
     if(selected)QM_DrawDiamond(play,x+size*0.5f,y+size*0.5f,size,fade);
     OPEN_DISPS(play->state.gfxCtx);
     switch(item){case ITEM_STICK:case ITEM_NUT:case ITEM_BOMB:case ITEM_BOW:case ITEM_SLINGSHOT:case ITEM_BOMBCHU:case ITEM_BEAN:ammo=AMMO(item);if(ammo<0)ammo=0;break;}
     gDPPipeSync(OVERLAY_DISP++);gDPSetCombineMode(OVERLAY_DISP++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);gDPSetPrimColor(OVERLAY_DISP++,0,0,255,255,255,fade);
-    if(ammo>=0){int ds=QM_CFG("AmmoSize",6,6,12);if(ds>size/2)ds=size/2;do{digits[len++]=ammo%10;ammo/=10;}while(ammo && len<4);for(k=0;k<len;k++)OVERLAY_DISP=QM_IA8(play,OVERLAY_DISP,(void*)_gAmmoDigit0Tex[digits[len-k-1]],8,8,x+k*(ds-2),y+size-ds,ds,ds);}
+    if(ammo>=0){int ds=QM_CFG("AmmoSize",6,6,12);if(ds>size/2)ds=(int)(size/2);do{digits[len++]=ammo%10;ammo/=10;}while(ammo && len<4);for(k=0;k<len;k++)OVERLAY_DISP=QM_IA8(play,OVERLAY_DISP,(void*)_gAmmoDigit0Tex[digits[len-k-1]],8,8,x+k*(ds-2),y+size-ds,ds,ds);}
     if(slot>=0)for(k=0;k<(CVarGetInteger(CVAR_ENHANCEMENT("DpadEquips"),0)?7:3);k++)if(gSaveContext.equips.buttonItems[k+1]!=ITEM_NONE && gSaveContext.equips.cButtonSlots[k]==slot){key=k;break;}
     bx=x+size-bs;by=y+2;
     if(bx<x)bx=x;if(by>y+size-bs)by=y+size-bs;
@@ -244,36 +250,82 @@ static QM_Bubble QM_BubbleState(int a,int entry,float blend,u32 now,int size,int
     return b;
 }
 
-/* Six four-segment strips fit the 32-vertex microcode window. The first
- * radial sample points back to the diamond. No texture or framebuffer. */
+/* Keep the two
+ * 15 degree pointer shoulders and sample the other 330 degrees in 62 steps.
+ * Local XY remains fixed throughout the animation. */
+enum { QM_RING_EDGES=64 };
+static void QM_RingPoint(int i,float* x,float* y){
+    /* Mirror the half contour about the pointer axis. */
+    static const float half[33][2]={
+        {0.000000000f,1.360000000f},
+        {0.258819045f,0.965925826f},
+        {0.347305253f,0.937752132f},
+        {0.432796451f,0.901491671f},
+        {0.514555400f,0.857457136f},
+        {0.591877047f,0.806028263f},
+        {0.664094603f,0.747648553f},
+        {0.730585295f,0.682821446f},
+        {0.790775737f,0.612105983f},
+        {0.844146872f,0.536111983f},
+        {0.890238451f,0.455494787f},
+        {0.928653000f,0.370949601f},
+        {0.959059248f,0.283205507f},
+        {0.981194986f,0.193019171f},
+        {0.994869323f,0.101168322f},
+        {0.999964340f,0.008445041f},
+        {0.996436098f,-0.084351066f},
+        {0.984315024f,-0.176419766f},
+        {0.963705644f,-0.266967099f},
+        {0.934785685f,-0.355212223f},
+        {0.897804540f,-0.440394152f},
+        {0.853081118f,-0.521778312f},
+        {0.801001094f,-0.598662882f},
+        {0.742013585f,-0.670384844f},
+        {0.676627273f,-0.736325698f},
+        {0.605406021f,-0.795916798f},
+        {0.528964010f,-0.848644257f},
+        {0.447960443f,-0.894053377f},
+        {0.363093860f,-0.931752568f},
+        {0.275096113f,-0.961416730f},
+        {0.184726056f,-0.982790051f},
+        {0.092763002f,-0.995688217f},
+        {0.000000000f,-1.000000000f},
+    };
+    int mirror=i>QM_RING_EDGES/2;
+    int index=mirror?QM_RING_EDGES-i:i;
+    *x=mirror?-half[index][0]:half[index][0];
+    *y=half[index][1];
+}
 static void QM_DrawBubble(PlayState* play,int a,int cx,int cy,int size,QM_Bubble b,int fade){
     int i,k,base,alpha=(int)(fade*qmItemsOpacity*b.amount);
     float radius=size*0.70f,sign=a?1.0f:-1.0f;
-    float dx=0.0f,dy=1.0f;
+    float r[5]={0,radius-1.2f,radius-0.45f,radius+0.35f,radius+1.15f};
     Vtx* v;
     if(alpha<=0)return;
-    v=Graph_Alloc(play->state.gfxCtx,125*sizeof(Vtx));
-    for(i=0;i<=24;i++){
-        float tip=(i==0 || i==24)?1.36f:1.0f;
-        float px=dx*(1.0f-0.21f*b.stretch),py=dy*tip*(1.0f+0.42f*b.stretch);
-        float x=sign*(px-py)*0.70710678f,y=sign*(px+py)*0.70710678f;
-        float r[5]={0,radius-1.2f,radius-0.45f,radius+0.35f,radius+1.15f};
-        float nx=dx*0.965925826f+dy*0.258819045f;
-        dy=dy*0.965925826f-dx*0.258819045f;dx=nx;
+    v=Graph_Alloc(play->state.gfxCtx,(QM_RING_EDGES+1)*5*sizeof(Vtx));
+    if(!v)return;
+    for(i=0;i<=QM_RING_EDGES;i++){
+        float x,y,shade;
+        QM_RingPoint(i,&x,&y);
+        shade=sign*(x+y)*0.70710678f;
         for(k=0;k<5;k++){
             int gold=k==2 || k==3;
-            QM_Vertex(&v[i*5+k],x*r[k],y*r[k],0,0,gold?255:8,gold?(int)(226-17*y):28,
-                      gold?(int)(138-35*y):44,k==4?0:gold?alpha:alpha*9/10);
+            /* 128 local units per HUD pixel for subpixel edge precision. */
+            QM_Vertex(&v[i*5+k],x*r[k]*8.0f,y*r[k]*8.0f,0,0,gold?255:8,gold?(int)(226-17*shade):28,
+                      gold?(int)(138-35*shade):44,k==4?0:gold?alpha:alpha*9/10);
         }
     }
     FrameInterpolation_RecordOpenChild("QuickMenuMemory",a);
     Matrix_Push();
     Matrix_Translate(cx+b.offset-160.0f,120.0f-cy+b.offset,0,MTXMODE_NEW);
-    Matrix_Scale(b.scale/16.0f,b.scale/16.0f,1.0f,MTXMODE_APPLY);
+    /* Local +Y points down on screen. Rotate the pointer toward the center. */
+    Matrix_RotateZ(a?-0.7853981634f:2.3561944902f,MTXMODE_APPLY);
+    Matrix_Scale(b.scale*(1.0f-0.21f*b.stretch)/128.0f,
+                 b.scale*(1.0f+0.42f*b.stretch)/128.0f,1.0f,MTXMODE_APPLY);
     OPEN_DISPS(play->state.gfxCtx);
     gSPMatrix(OVERLAY_DISP++,MATRIX_NEWMTX(play->state.gfxCtx),G_MTX_MODELVIEW|G_MTX_LOAD);
     OVERLAY_DISP=QM_ShapeMode(OVERLAY_DISP);
-    for(base=0;base<24;base+=4){
+    for(base=0;base<QM_RING_EDGES;base+=4){
         gSPVertex(OVERLAY_DISP++,v+base*5,25,0);
         for(i=0;i<20;i+=5){
             gSP1Triangle(OVERLAY_DISP++,i,i+1,i+6,0);
@@ -288,7 +340,7 @@ static void QM_DrawBubble(PlayState* play,int a,int cx,int cy,int size,QM_Bubble
 }
 static void QM_DrawScrollAxis(PlayState* play,int a,int active,QM_Bubble bubble,int cx,int cy,int left,int right,int size,int center,int gap,int limit,int alpha,int offset){
     int total=QuickMenu_AxisCount(a),target=QuickMenu_AxisTarget(a),wrap=QuickMenu_WrapMode();
-    int neg=a==0?3:0,pos=a==0?1:2,k,d,n,side,rank,sz,fade;
+    int neg=a==0?3:0,pos=a==0?1:2,k,d,n,side,rank,fade;float sz;
     float p=QuickMenu_AxisPosition(a),space[2],edgePos[2]={0,0};
     int cap[2],visible[2],edgeD[2]={-1,-1},edgeN[2]={-1,-1},edgeSize[2]={0,0},settled[2]={1,1};
     space[0]=a==0?cx-left:cy-4;space[1]=a==0?right-cx:236-cy;
@@ -318,7 +370,7 @@ static void QM_DrawScrollAxis(PlayState* play,int a,int active,QM_Bubble bubble,
             float u=bubble.amount,travel=active?QM_ScrollDistance(rel,size,center,gap):0.0f;
             float weight=active && dist>0.001f?1.0f-u:1.0f;
             float normal=active && dist<1.0f?size+(center-size)*(1.0f-dist):active?size:center;
-            sz=(int)(normal+(size*0.8f-normal)*u+0.5f);
+            sz=normal+(size*0.8f-normal)*u;
             x=cx+bubble.offset+(a?0:travel*weight);
             y=cy-bubble.offset+(a?travel*weight:0);
             if(QuickMenu_AxisEntry(a,k,&d,&n))
@@ -329,7 +381,7 @@ static void QM_DrawScrollAxis(PlayState* play,int a,int active,QM_Bubble bubble,
         }
         if(dist>cap[side]+0.999f)continue;
         if(!QuickMenu_AxisEntry(a,k,&d,&n))continue;
-        sz=active?(int)floorf(size+(center-size)*(dist<1.0f?1.0f-dist:0.0f)+0.5f):size;
+        sz=active?size+(center-size)*(dist<1.0f?1.0f-dist:0.0f):size;
         axial=QM_ScrollDistance(rel,size,center,gap);
         if(dist<0.001f){v=QuickMenu_GetCenterAnimation();}
         else{
@@ -358,7 +410,7 @@ static void QM_DrawScrollAxis(PlayState* play,int a,int active,QM_Bubble bubble,
         QM_DrawIcon(play,QuickMenu_GetItem(d,n),QuickMenu_GetSlot(d,n),x,y,sz,
             active && dist<0.5f?255:alpha,0,QuickMenu_IsEquipped(d,n),fade,100+d*64+n+(wrap && cycle%2!=0?32:0),QuickMenu_GetEquipFeedback(d,n));
         if(dist>0.001f && fabsf(axial)>=edgePos[side]){
-            edgePos[side]=fabsf(axial);edgeD[side]=d;edgeN[side]=n;edgeSize[side]=sz;
+            edgePos[side]=fabsf(axial);edgeD[side]=d;edgeN[side]=n;edgeSize[side]=(int)(sz+0.5f);
         }
     }
     if(!wrap && QuickMenu_IsOpen())for(side=0;side<2;side++){
