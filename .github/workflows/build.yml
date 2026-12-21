@@ -1,8 +1,5 @@
 name: Build SoH QuickMenu
 on:
-  push:
-    branches: [main]
-    paths: [draw.inc]
   workflow_dispatch:
     inputs:
       clean:

@@ -1,8 +1,5 @@
 name: Build SoH QuickMenu EN
 on:
-  push:
-    branches: [main]
-    paths: [draw.inc]
   workflow_dispatch:
 permissions:
   contents: read
