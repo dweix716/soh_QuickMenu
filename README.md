@@ -8,6 +8,21 @@ Quick access to items, equipment and dungeon maps in Ocarina of Time — without
 
 时之笛 PC 版游戏内快捷菜单：快速切换道具、装备与地牢地图。
 
+## QuickMenu V1.0 · Source / 源码
+
+Center Scroll remembers each axis independently. The gold circle points toward the selected item. It moves continuously while the other axis scrolls. Classic Cross retains its existing navigation.
+
+中心滚动模式分别记忆横向和纵向的选择。金色圆框指向中央，另一轴连续滚动时圆框仍轻微浮动。经典十字模式沿用原有导航。
+
+| Current axis / 当前轴 | Recall / 召回圆框道具 | Advance / 切换到下一件 |
+| --- | --- | --- |
+| Horizontal / 横向 | ↑ Upper right / 右上 | ↓ Vertical / 纵向 |
+| Vertical / 纵向 | ← Lower left / 左下 | → Horizontal / 横向 |
+
+- When **Equipment Can Be Removed** is enabled, press A on equipped gear to follow native shield, tunic, boots and sword rules. Sword removal also follows **Sword Toggle**.
+- 开启原生装备卸载后，对已装备物品再次按 A 可卸下盾牌或换回默认衣服、靴子。剑的处理同时遵循原生卸剑和年龄设置。
+- Fixed the current-room pulse on remapped Fire and Water Temple floors. 修复火之神殿、水之神殿部分跨层区域不闪烁的问题。
+
 **QuickMenu V0.9.1 — Latest stable release / 当前正式版** · [V0.9.1 changelog / 更新说明](RELEASE_V0.9.1.md) · [Latest published build / 已发布版本](https://github.com/dweix716/soh_QuickMenu/releases/latest)
 
 ## V0.9.1 downloads / V0.9.1 正式版下载

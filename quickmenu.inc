@@ -1,4 +1,4 @@
-/* QuickMenu V0.9.1: direction 0 up, 1 right, 2 down, 3 left. */
+/* QuickMenu V1.0: direction 0 up, 1 right, 2 down, 3 left. */
 extern void QuickMenu_ClearNativeMapTextures(void);
 static int qmMapFocus,qmMapFloor,qmMapSide,qmMapItem,qmPreviousMap,qmMapAvailable,qmSession;
 static float qmMapFrom;
@@ -273,6 +273,20 @@ static void QM_AxisRemember(int a){
     qmAxisMemory[f][a].type=qmEntries[d][n].type;
     qmAxisMemory[f][a].value=qmEntries[d][n].value;
 }
+/* 0 = horizontal focus, 1 = vertical. Reversals resume at the sampled position. */
+static u32 qmSwapStart,qmSwapDuration;
+static float qmSwapFrom;
+static int qmSwapEntry;
+float QuickMenu_AxisBlend(u32 now,int* entry){
+    float t=qmSwapDuration?QM_Unit((float)(u32)(now-qmSwapStart)/qmSwapDuration):1.0f;
+    if(entry)*entry=qmSwapEntry;
+    return qmSwapFrom+(qmAxis-qmSwapFrom)*t;
+}
+static int QM_AxisNext(int index,int delta,int switching,int count,int wrap){
+    if(count<=1 || (switching && delta<0))return index;
+    if(!wrap && (index+delta<0 || index+delta>=count))return index;
+    return index+delta;
+}
 static void QM_AxisInit(void){
     int a,k,d,n,f=gSaveContext.fileNum;
     qmAxis=qmLastDir>=0?(qmLastDir%2?0:1):0;
@@ -288,6 +302,7 @@ static void QM_AxisInit(void){
     }
     qmAxisHeldDir=-1;
     if(!QuickMenu_AxisCount(qmAxis))qmAxis=1-qmAxis;
+    qmSwapDuration=0;qmSwapFrom=(float)qmAxis;qmSwapEntry=qmAxisTarget[qmAxis];
     QM_AxisSelect();
 }
 static void QM_AxisMove(int d,u32 now,int interval,int repeat){
@@ -300,9 +315,15 @@ static void QM_AxisMove(int d,u32 now,int interval,int repeat){
         int normalized=QM_AxisMod(qmAxisTarget[a],count),shift=normalized-qmAxisTarget[a];
         current+=(float)shift;qmAxisFrom[a]+=(float)shift;qmAxisTarget[a]=normalized;
     }
-    next=qmAxisTarget[a]+delta;
-    if(!qmWrapMode){if(next<0)next=0;if(next>=count)next=count-1;}
-    if(count==1)next=qmAxisTarget[a];
+    if(a!=qmAxis){
+        qmSwapFrom=QuickMenu_AxisBlend(now,NULL);
+        qmSwapStart=now;qmSwapDuration=QM_ScrollDurationMs(interval);
+        qmSwapEntry=qmAxisTarget[a];
+        /* Freeze the departing list at its last committed selection. */
+        qmAxisMotion[qmAxis]=0;qmAxisDuration[qmAxis]=0;
+        qmAxisFrom[qmAxis]=(float)qmAxisTarget[qmAxis];
+    }
+    next=QM_AxisNext(qmAxisTarget[a],delta,a!=qmAxis,count,qmWrapMode);
     if(next!=qmAxisTarget[a]){
         qmAxisTarget[a]=next;
         if(repeat){
@@ -324,19 +345,43 @@ static void QM_AxisMove(int d,u32 now,int interval,int repeat){
     }else if(qmAxisMotion[a]==1){QM_AxisSettle(a,now,interval);}
     qmAxisHeldDir=d;qmAxis=a;QM_AxisSelect();QM_AxisRemember(a);
 }
+/* Same A-button policy as KaleidoScope, including the Master Sword fallback. */
+static int QM_EquipChoice(int type,int value){
+    if(!CVarGetInteger(CVAR_ENHANCEMENT("EquipmentCanBeRemoved"),0) ||
+       CUR_EQUIP_VALUE(type)!=value)return value;
+    switch(type){
+        case EQUIP_TYPE_SHIELD:return EQUIP_VALUE_SHIELD_NONE;
+        case EQUIP_TYPE_TUNIC:return EQUIP_VALUE_TUNIC_KOKIRI;
+        case EQUIP_TYPE_BOOTS:return EQUIP_VALUE_BOOTS_KOKIRI;
+        case EQUIP_TYPE_SWORD:{
+            int mode=CVarGetInteger(CVAR_ENHANCEMENT("SwordToggle"),SWORD_TOGGLE_NONE);
+            if(mode==SWORD_TOGGLE_BOTH_AGES || (mode==SWORD_TOGGLE_CHILD && LINK_IS_CHILD))
+                return EQUIP_VALUE_SWORD_NONE;
+            if(value==EQUIP_VALUE_SWORD_BIGGORON && CHECK_OWNED_EQUIP(EQUIP_TYPE_SWORD,EQUIP_INV_SWORD_MASTER))
+                return EQUIP_VALUE_SWORD_MASTER;
+            break;
+        }
+    }
+    return value;
+}
 static void QM_Confirm(PlayState* play,int key) {
     int d=qmLastDir,n=qmLastIndex,item,slot,type,value,i,same;
     if(d<0 || n<0 || n>=qmCount[d])return;
     item=qmEntries[d][n].item;slot=qmEntries[d][n].slot;type=qmEntries[d][n].type;value=qmEntries[d][n].value;
     if(type>=0) {
         if(key!=-1)return;
-        /* All equipment, including boots, is explicitly selected. Re-selecting
-         * the current equipment confirms it rather than toggling it off. */
+        value=QM_EquipChoice(type,value);
         Inventory_ChangeEquipment(type,value);
         if(type==EQUIP_TYPE_SWORD) {
-            item=QM_EquipmentItem(type,value);
-            gSaveContext.equips.buttonItems[0]=item;gSaveContext.infTable[29]=0;
-            if(item==ITEM_SWORD_BGS && gSaveContext.bgsFlag)gSaveContext.swordHealth=8;
+            if(value==EQUIP_VALUE_SWORD_NONE){
+                gSaveContext.equips.buttonItems[0]=ITEM_NONE;
+                Flags_SetInfTable(INFTABLE_SWORDLESS);
+            }else{
+                item=QM_EquipmentItem(type,value);
+                gSaveContext.equips.buttonItems[0]=item;
+                Flags_UnsetInfTable(INFTABLE_SWORDLESS);
+                if(item==ITEM_SWORD_BGS && gSaveContext.bgsFlag)gSaveContext.swordHealth=8;
+            }
             Interface_LoadItemIcon1(play,0);
         }
         Player_SetEquipmentData(play,GET_PLAYER(play));
@@ -622,6 +667,7 @@ static int QM_CanCaptureRear(int role){
         if(QuickMenu_GetEquipFeedback(d,j)>0.0f || QuickMenu_GetBindFeedback(qmEntries[d][j].slot)>0.0f)return 0;
     }
     if(qmScrollMode){
+        if((u32)(now-qmSwapStart)<qmSwapDuration)return 0;
         for(d=0;d<2;d++)if(fabsf(QM_AxisSample(d,now,NULL)-qmAxisTarget[d])>0.001f)return 0;
     }else if(!QuickMenu_RearItemsSettled())return 0;
     return 1;
