@@ -16,6 +16,58 @@ def part(src, start, end):
 
 
 class V10(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("c++"), "requires C++")
+    def test_render_frames(self):
+        source = r"""
+#include <unordered_map>
+#include <math.h>
+#include <cassert>
+struct Mtx {};
+struct MtxF {float mf[4][4];};
+static bool is_recording=true;
+static MtxF mat;
+static MtxF* Matrix_GetCurrent(){return &mat;}
+#include "motion.inc"
+int main(){
+    Mtx ring, icon, world;
+    std::unordered_map<Mtx*,MtxF> out;
+    out[&world].mf[3][0]=123;
+    int session=0;
+    for(int fps : {30,60,90,120,144,165,240}){
+        ++session;
+        float previous=0;
+        for(int frame=0;frame<=40;frame++){
+            QM_BeginFrame();
+            float x=123+3*cosf(frame*0.157079633f);
+            mat.mf[3][0]=x;
+            mat.mf[0][0]=x/128;
+            QuickMenu_RecordPose(&ring,1,session);
+            QuickMenu_RecordPose(&icon,220,session);
+            out[&ring]=out[&icon]=mat;
+            for(int f=1;f<fps;f++){
+                float t=(float)f/fps;
+                QM_InterpolatePoses(out,t);
+                float v=out[&ring].mf[3][0];
+                assert(v==out[&icon].mf[3][0] && isfinite(v));
+                assert(out[&world].mf[3][0]==123);
+                if(frame==0)assert(v==x);
+                else assert(v>=fminf(x,previous)-.00003f && v<=fmaxf(x,previous)+.00003f);
+            }
+            previous=x;
+        }
+        QM_BeginFrame();
+        out[&ring].mf[3][0]=9;
+        QM_InterpolatePoses(out,.5f);
+        assert(out[&ring].mf[3][0]==9);
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = str(Path(tmp) / "motion")
+            subprocess.run(["c++", "-std=c++17", "-I", str(ROOT), "-x", "c++", "-", "-o", exe],
+                           input=source, text=True, check=True)
+            subprocess.run([exe], check=True)
+
     @unittest.skipUnless(shutil.which("cc"), "requires a C compiler")
     def test_shared_logic(self):
         source = r"""
@@ -71,6 +123,36 @@ int main(void){
         if(i==1)assert(fabsf(y-.965925826f)<.00001f);
     }
     qmWrapMode=1; QM_AxisInit();
+    /* Mid-flight taps retain position and velocity even on a reversal. */
+    for(int d=0;d<4;d++){
+        qmLastDir=-1;
+        memset(qmAxisMemory,0,sizeof(qmAxisMemory));
+        QM_AxisInit();
+        QM_AxisMove(1,0,125,0);
+        QM_AxisRelease(50,125);
+        float v,w,p=QM_AxisSample(0,100,&v);
+        QM_AxisMove(d,100,125,0);
+        assert(fabsf(QM_AxisSample(0,100,&w)-p)<.00001f);
+        assert(fabsf(w-v)<.000001f && fabsf(v-.00432f)<.000001f);
+        assert(QM_AxisSample(0,350,&w)==qmAxisTarget[0] && w==0);
+    }
+    qmLastDir=-1;
+    memset(qmAxisMemory,0,sizeof(qmAxisMemory));
+    QM_AxisInit();QM_AxisMove(2,0,125,0);
+    float oldV,newV,before=QM_SwapSample(100,&oldV);
+    float share=QuickMenu_TransferShare(1,3,100);
+    QM_AxisMove(3,100,125,0);
+    assert(before==QM_SwapSample(100,&newV) && newV==oldV);
+    assert(share==QuickMenu_TransferShare(1,3,100));
+    assert(QuickMenu_TransferShare(1,4,350)==1.0f);
+    assert(QuickMenu_TransferShare(1,3,350)==0.0f);
+    for(int t=100;t<=350;t++){
+        float x=QM_SwapSample(t,&newV);
+        assert(x>=0 && x<=1 && isfinite(x));
+    }
+    qmLastDir=-1;
+    memset(qmAxisMemory,0,sizeof(qmAxisMemory));
+    QM_AxisInit();
     assert(qmAxis==0 && qmAxisTarget[1]==3);
     QM_AxisMove(0,100,125,0);
     assert(qmAxis==1 && qmAxisTarget[1]==3);

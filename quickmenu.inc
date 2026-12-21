@@ -223,6 +223,37 @@ int QuickMenu_ScrollMode(void){return qmScrollMode;}
 int QuickMenu_WrapMode(void){return qmWrapMode;}
 int QuickMenu_ActiveAxis(void){return qmAxis;}
 int QuickMenu_AxisTarget(int a){return qmAxisTarget[a];}
+/* Sample a retargeted segment in slots/ms. Preserve the incoming derivative
+ * and the original endpoint/deadline. A reversal gets a short braking arc
+ * within that deadline, capped at 0.035 slots of forward travel. */
+float QuickMenu_Join(float from,float target,float speed,float duration,float t,float* velocity){
+    float delta=target-from,inv=1.0f-t;
+    *velocity=0.0f;
+    if(duration<=0.0f || t>=1.0f)return target;
+    if(t<=0.0f){*velocity=speed;return from;}
+    if(speed*delta<=0.0f && speed!=0.0f){
+        float brake=0.070f/fabsf(speed);
+        if(brake>duration*0.10f)brake=duration*0.10f;
+        float elapsed=t*duration;
+        if(elapsed<brake){
+            *velocity=speed*(1.0f-elapsed/brake);
+            return from+speed*elapsed*(1.0f-0.5f*elapsed/brake);
+        }
+        from+=0.5f*speed*brake;
+        delta=target-from;duration-=brake;
+        t=(elapsed-brake)/duration;inv=1.0f-t;speed=0.0f;
+    }
+    /* Very short remaining distance: time-warp the cubic instead of
+     * clipping the initial velocity or overshooting the selected slot. */
+    if(delta!=0.0f && fabsf(speed)*duration>3.0f*fabsf(delta)){
+        float k=speed*duration/(3.0f*delta),den=1.0f+(k-1.0f)*t;
+        float u=inv/den;
+        *velocity=speed*u*u/(den*den);
+        return target-delta*u*u*u;
+    }
+    *velocity=delta*6.0f*t*inv/duration+speed*inv*(1.0f-3.0f*t);
+    return from+delta*t*t*(3.0f-2.0f*t)+speed*duration*t*inv*inv;
+}
 /* Continuous motion is anchored once per held direction. Repeated input only
  * advances the logical target; it never restarts the visual velocity curve. */
 static float QM_AxisSample(int a,u32 now,float* velocity){
@@ -237,8 +268,7 @@ static float QM_AxisSample(int a,u32 now,float* velocity){
         /* Never visually advance beyond a committed selection, even on a stalled input tick. */
         if((qmAxisSpeed[a]>0.0f && p>=target)||(qmAxisSpeed[a]<0.0f && p<=target)){p=target;v=0.0f;}
     }else if(qmAxisMotion[a]==2){
-        p=from+(target-from)*t*t*(3.0f-2.0f*t)+qmAxisSpeed[a]*duration*t*inv*inv;
-        if(t<1.0f && duration>0.0f)v=(target-from)*6.0f*t*inv/duration+qmAxisSpeed[a]*(1.0f-4.0f*t+3.0f*t*t);
+        p=QuickMenu_Join(from,target,qmAxisSpeed[a],duration,t,&v);
     }else{
         p=from+(target-from)*(1.0f-inv*inv*inv);
         if(t<1.0f && duration>0.0f)v=3.0f*(target-from)*inv*inv/duration;
@@ -246,13 +276,11 @@ static float QM_AxisSample(int a,u32 now,float* velocity){
     if(velocity)*velocity=v;
     return p;
 }
-float QuickMenu_AxisPosition(int a){return QM_AxisSample(a,QuickMenu_NowMs(),NULL);}
+float QuickMenu_AxisPosition(int a,u32 now){return QM_AxisSample(a,now,NULL);}
 static void QM_AxisSettle(int a,u32 now,int interval){
     float speed,current=QM_AxisSample(a,now,&speed),remaining=qmAxisTarget[a]-current;
     int duration=QM_ScrollDurationMs(interval);
     if(fabsf(remaining)<0.0001f){current=(float)qmAxisTarget[a];duration=0;speed=0.0f;}
-    else if(speed*remaining<=0.0f)speed=0.0f;
-    else if(fabsf(speed)*duration>3.0f*fabsf(remaining))speed=3.0f*remaining/duration;
     qmAxisFrom[a]=current;qmAxisSpeed[a]=speed;qmAxisStart[a]=now;qmAxisDuration[a]=duration;qmAxisMotion[a]=2;
 }
 static void QM_AxisRelease(u32 now,int interval){
@@ -275,12 +303,40 @@ static void QM_AxisRemember(int a){
 }
 /* 0 = horizontal focus, 1 = vertical. Reversals resume at the sampled position. */
 static u32 qmSwapStart,qmSwapDuration;
-static float qmSwapFrom;
+static float qmSwapFrom,qmSwapVelocity;
 static int qmSwapEntry;
-float QuickMenu_AxisBlend(u32 now,int* entry){
+static float QM_SwapSample(u32 now,float* velocity){
     float t=qmSwapDuration?QM_Unit((float)(u32)(now-qmSwapStart)/qmSwapDuration):1.0f;
+    return QM_Unit(QuickMenu_Join(qmSwapFrom,(float)qmAxis,qmSwapVelocity,
+                                (float)qmSwapDuration,t,velocity));
+}
+float QuickMenu_AxisBlend(u32 now,int* entry){
+    float velocity;
     if(entry)*entry=qmSwapEntry;
-    return qmSwapFrom+(qmAxis-qmSwapFrom)*t;
+    return QM_SwapSample(now,&velocity);
+}
+/* A turn can interrupt a previous transfer before the old icon is back
+ * in its row. Preserve each item's share of the diagonal displacement.
+ * Slots are normalized, so wrap/rebase never changes the owner. */
+static float qmTransfer[2][64];
+static float QM_TransferProgress(u32 now){
+    float t=qmSwapDuration?QM_Unit((float)(u32)(now-qmSwapStart)/qmSwapDuration):1.0f;
+    return t*t*(3.0f-2.0f*t);
+}
+float QuickMenu_TransferShare(int a,int k,u32 now){
+    int count=QuickMenu_AxisCount(a);
+    if(!count || k<0 || k>=count)return 0.0f;
+    if(a==qmAxis)return qmTransfer[a][k];
+    float owner=k==QM_AxisMod(qmAxisTarget[a],count)?1.0f:0.0f;
+    return qmTransfer[a][k]+(owner-qmTransfer[a][k])*QM_TransferProgress(now);
+}
+static void QM_CaptureTransfer(u32 now){
+    int a,k;
+    for(a=0;a<2;a++){
+        for(k=0;k<QuickMenu_AxisCount(a);k++){
+            qmTransfer[a][k]=QuickMenu_TransferShare(a,k,now);
+        }
+    }
 }
 static int QM_AxisNext(int index,int delta,int switching,int count,int wrap){
     if(count<=1 || (switching && delta<0))return index;
@@ -302,7 +358,9 @@ static void QM_AxisInit(void){
     }
     qmAxisHeldDir=-1;
     if(!QuickMenu_AxisCount(qmAxis))qmAxis=1-qmAxis;
-    qmSwapDuration=0;qmSwapFrom=(float)qmAxis;qmSwapEntry=qmAxisTarget[qmAxis];
+    for(a=0;a<2;a++)for(k=0;k<64;k++)
+        qmTransfer[a][k]=(k==qmAxisTarget[a])?1.0f:0.0f;
+    qmSwapDuration=0;qmSwapVelocity=0;qmSwapFrom=(float)qmAxis;qmSwapEntry=qmAxisTarget[qmAxis];
     QM_AxisSelect();
 }
 static void QM_AxisMove(int d,u32 now,int interval,int repeat){
@@ -316,17 +374,28 @@ static void QM_AxisMove(int d,u32 now,int interval,int repeat){
         current+=(float)shift;qmAxisFrom[a]+=(float)shift;qmAxisTarget[a]=normalized;
     }
     if(a!=qmAxis){
-        qmSwapFrom=QuickMenu_AxisBlend(now,NULL);
+        QM_CaptureTransfer(now);
+        /* At a completed switch this axis has no visible bubble left.
+         * Its next departure starts with the current selection. */
+        if((u32)(now-qmSwapStart)>=qmSwapDuration){
+            int k,total=QuickMenu_AxisCount(qmAxis);
+            for(k=0;k<total;k++)
+                qmTransfer[qmAxis][k]=(k==QM_AxisMod(qmAxisTarget[qmAxis],total))?1.0f:0.0f;
+        }
+        qmSwapFrom=QM_SwapSample(now,&qmSwapVelocity);
         qmSwapStart=now;qmSwapDuration=QM_ScrollDurationMs(interval);
         qmSwapEntry=qmAxisTarget[a];
-        /* Freeze the departing list at its last committed selection. */
-        qmAxisMotion[qmAxis]=0;qmAxisDuration[qmAxis]=0;
-        qmAxisFrom[qmAxis]=(float)qmAxisTarget[qmAxis];
+        /* A discrete track keeps its original deadline. A held track
+         * must settle once, without snapping to its logical target. */
+        if(qmAxisMotion[qmAxis]==1)QM_AxisSettle(qmAxis,now,interval);
     }
     next=QM_AxisNext(qmAxisTarget[a],delta,a!=qmAxis,count,qmWrapMode);
     if(next!=qmAxisTarget[a]){
         qmAxisTarget[a]=next;
-        if(repeat){
+        if(!qmWrapMode && (next==0 || next==count-1) && repeat){
+            qmAxisFrom[a]=current;qmAxisSpeed[a]=speed;qmAxisStart[a]=now;
+            qmAxisDuration[a]=QM_ScrollDurationMs(interval);qmAxisMotion[a]=2;
+        }else if(repeat){
             if(qmAxisMotion[a]!=1 || qmAxisHeldDir!=d || speed==0.0f || fabsf(qmAxisSpeed[a]-(float)delta/interval)>0.000001f){
                 /* The nominal line trails committed selections by half a step at the next deadline.
                  * This absorbs 20 Hz input quantization (100/150 ms at 125 ms).
@@ -340,7 +409,9 @@ static void QM_AxisMove(int d,u32 now,int interval,int repeat){
                 qmAxisStart[a]=now;qmAxisDuration[a]=QM_ScrollDurationMs(interval);qmAxisMotion[a]=1;
             }
         }else{
-            qmAxisFrom[a]=current;qmAxisStart[a]=now;qmAxisDuration[a]=QM_ScrollDurationMs(interval);qmAxisMotion[a]=0;
+            qmAxisFrom[a]=current;qmAxisStart[a]=now;qmAxisDuration[a]=QM_ScrollDurationMs(interval);
+            qmAxisSpeed[a]=speed;
+            qmAxisMotion[a]=fabsf(speed)>0.000001f?2:0;
         }
     }else if(qmAxisMotion[a]==1){QM_AxisSettle(a,now,interval);}
     qmAxisHeldDir=d;qmAxis=a;QM_AxisSelect();QM_AxisRemember(a);

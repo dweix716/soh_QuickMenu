@@ -65,6 +65,15 @@ edit('soh/src/code/z_parameter.c', [('void Interface_Draw(PlayState* play) {','e
     ('        if ((play->pauseCtx.state == 0) && (play->pauseCtx.debugState == 0) &&\n            (play->gameOverCtx.state == GAMEOVER_INACTIVE)',
      '        if (!QuickMenu_IsGameplayPaused() && (play->pauseCtx.state == 0) && (play->pauseCtx.debugState == 0) &&\n            (play->gameOverCtx.state == GAMEOVER_INACTIVE)'),
 ])
+# The two upstreams request intermediate matrices at different points in
+# their frame loops, but both pass a normalized step through this function.
+motion_source=(here/'motion.inc').read_text(encoding='utf-8')
+motion_anchor='unordered_map<Mtx*, MtxF> FrameInterpolation_Interpolate(float step) {'
+edit('soh/soh/frame_interpolation.cpp',[
+    (motion_anchor, motion_source+'\n'+motion_anchor),
+    ('    return ctx.mtx_replacements;', '    QM_InterpolatePoses(ctx.mtx_replacements,step);\n    return ctx.mtx_replacements;'),
+    ('void FrameInterpolation_StartRecord(void) {', 'void FrameInterpolation_StartRecord(void) {\n    QM_BeginFrame();'),
+])
 edit('soh/soh/OTRGlobals.cpp',[
     ('    auto controlDeck = std::make_shared<LUS::ControlDeck>', '    // QuickMenu native mappings use the same persisted format as the controller editor.\n    // Seed once, not every launch: a deliberately removed mapping remains removed.\n    if (!CVarGetInteger("gSettings.QuickMenuNativeBindingsInitialized", 0)) {\n        const char* keys[] = { "16777216", "33554432" };\n        const int masks[] = { 16777216, 33554432 };\n        const int buttons[] = { 8, 7 }; // SDL2 R3, L3\n        for (int i = 0; i < 2; ++i) {\n            std::string id = std::string("P0-B") + keys[i] + "-SDLB" + std::to_string(buttons[i]);\n            std::string base = "gSettings.Controllers.ButtonMappings." + id;\n            std::string ids = std::string("gSettings.Controllers.Port1.Buttons.") + keys[i] + "ButtonMappingIds";\n            if (std::string(CVarGetString(ids.c_str(), "")).empty()) {\n                CVarSetInteger((base + ".Bitmask").c_str(), masks[i]);\n                CVarSetInteger((base + ".SDLControllerButton").c_str(), buttons[i]);\n                CVarSetString((base + ".ButtonMappingClass").c_str(), "SDLButtonToButtonMapping");\n                CVarSetString(ids.c_str(), (id + ",").c_str());\n            }\n        }\n        CVarSetInteger("gSettings.QuickMenuNativeBindingsInitialized", 1);\n        CVarSave();\n    }\n    auto controlDeck = std::make_shared<LUS::ControlDeck>'),
     ('        BTN_CUSTOM_OCARINA_PITCH_DOWN,', '        BTN_CUSTOM_OCARINA_PITCH_DOWN,\n        BTN_QUICKMENU_TOGGLE,\n        BTN_QUICKMENU_MAP,'),
