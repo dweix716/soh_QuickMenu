@@ -8,46 +8,36 @@ Quick access to items, equipment and dungeon maps in Ocarina of Time — without
 
 时之笛 PC 版游戏内快捷菜单：快速切换道具、装备与地牢地图。
 
-## QuickMenu V1.0 · Source / 源码
+## QuickMenu V1.0 · Latest stable release / 当前正式版
 
-Center Scroll remembers each axis independently. The gold circle points toward the selected item. It moves continuously while the other axis scrolls. Classic Cross retains its existing navigation.
+[GitHub Release / 发布页面](https://github.com/dweix716/soh_QuickMenu/releases/tag/v1.0) · [Changelog / 更新说明](RELEASE_V1.0.md) · [Previous releases / 历史版本](https://github.com/dweix716/soh_QuickMenu/releases)
 
-中心滚动模式分别记忆横向和纵向的选择。金色圆框指向中央，另一轴连续滚动时圆框仍轻微浮动。经典十字模式沿用原有导航。
+| Edition / 版本 | Required base / 对应游戏版本 | Windows x64 |
+| --- | --- | --- |
+| English | Dewey Charlie 9.3.2 | [Download EN](https://github.com/dweix716/soh_QuickMenu/releases/download/v1.0/soh_QuickMenu_V1.0_EN_9.3.2_Windows_x64.zip) |
+| 简体中文 | Shipwright-CN 9.2.3-cn-rc2 | [下载中文版](https://github.com/dweix716/soh_QuickMenu/releases/download/v1.0/soh_QuickMenu_V1.0_CN_Windows_x64.zip) |
 
-| Current axis / 当前轴 | Recall / 召回圆框道具 | Advance / 切换到下一件 |
+Keep the original game resources. Both ZIPs contain only the EXE and `BUILD_INFO.txt`.  
+请沿用对应原版的游戏资源。两个压缩包均只含 EXE 和 `BUILD_INFO.txt`。
+
+## V1.0 highlights / 更新亮点
+
+**Center Scroll remembers both axes.** The gold circle shows the item you left on the other axis. Switch back to it or move straight to the next item. Classic Cross keeps its familiar controls.
+
+**中心滚动现在分别记住横向和纵向的选择。** 金色圆框显示另一排上次选中的道具。换方向时可以召回它，也可以直接选下一件。经典十字模式保留原有操作。
+
+| Current axis / 当前方向 | Recall / 召回圆框道具 | Advance / 直接选下一件 |
 | --- | --- | --- |
 | Horizontal / 横向 | ↑ Upper right / 右上 | ↓ Vertical / 纵向 |
 | Vertical / 纵向 | ← Lower left / 左下 | → Horizontal / 横向 |
 
-- When **Equipment Can Be Removed** is enabled, press A on equipped gear to follow native shield, tunic, boots and sword rules. Sword removal also follows **Sword Toggle**.
-- 开启原生装备卸载后，对已装备物品再次按 A 可卸下盾牌或换回默认衣服、靴子。剑的处理同时遵循原生卸剑和年龄设置。
-- Fixed the current-room pulse on remapped Fire and Water Temple floors. 修复火之神殿、水之神殿部分跨层区域不闪烁的问题。
+- Smoother transitions for scrolling, reversals, the selection frame and the floating circle. The configured scroll duration and repeat interval are unchanged.
+- Under **Enhancements → Items → Equipment**, enable **Equipment Toggle** to remove a shield or return to the default tunic or boots with A. Use **Sword Toggle Options → Both Ages** to allow sword removal at either age.
+- Fixed missing current-room highlights on remapped floors in the Fire and Water Temples.
 
-**QuickMenu V0.9.1 — Latest stable release / 当前正式版** · [V0.9.1 changelog / 更新说明](RELEASE_V0.9.1.md) · [Latest published build / 已发布版本](https://github.com/dweix716/soh_QuickMenu/releases/latest)
-
-## V0.9.1 downloads / V0.9.1 正式版下载
-
-| Edition / 版本 | Base game / 游戏版本 | Download / 下载 |
-| --- | --- | --- |
-| English | Dewey Charlie 9.3.2 | [Windows x64 ZIP](https://github.com/dweix716/soh_QuickMenu/releases/download/v0.9.1/soh_QuickMenu_V0.9.1_EN_9.3.2_Windows_x64.zip) |
-| 简体中文 | Shipwright-CN 9.2.3-cn-rc2 | [Windows x64 ZIP](https://github.com/dweix716/soh_QuickMenu/releases/download/v0.9.1/soh_QuickMenu_V0.9.1_CN_Windows_x64.zip) |
-
-[V0.9.1 release / 正式发布页面](https://github.com/dweix716/soh_QuickMenu/releases/tag/v0.9.1) · [Previous releases / 历史版本](https://github.com/dweix716/soh_QuickMenu/releases)
-
-## V0.9.1 highlights / 更新亮点
-
-- Hide horse stamina and horseback archery score HUD while QuickMenu pauses gameplay / 暂停时隐藏骑马加速胡萝卜与骑射分数 HUD。
-- Guard relevant native HUD timers and Time Sync while paused / 暂停期间保护相关原版 HUD 计时器及 Time Sync。
-- Retains all V0.9 features and fixes / 保留 V0.9 全部功能和修复。
-
-### V0.9 highlights / 上一版更新亮点
-
-- Dungeon room highlighting and chest marker fixes / 地牢房间闪烁及宝箱标记修复。
-- Classic Cross rear snapshot and broken Giant's Knife icon fixes / 经典十字后排缓存与折断巨人刀图标修复。
-- NoUI compatibility and safer inputs when returning from the dungeon map / NoUI 兼容及地图返回时的输入保护。
-- EXE-only distribution for both editions / 中英文发布包均只保留 EXE 和 BUILD_INFO.txt，保留原版资源。
-
-V0.9.1 is officially released; both Windows x64 CI builds and archive/executable hashes have been verified. / V0.9.1 已正式发布，中英文 Windows x64 编译均通过，压缩包及 EXE 哈希已校验。
+- 改善连续滚动、快速反向、选择框和圆框的动画衔接，保留原有滚动时长和按键重复间隔。
+- 在 **Enhancements → Items → Equipment** 开启 **Equipment Toggle** 后，对已装备物品再按 A 可卸盾或换回默认衣靴。将 **Sword Toggle Options** 设为 **Both Ages**，少年和成年林克都可卸剑。
+- 修复火之神殿、水之神殿部分跨层区域不闪烁的问题。
 
 ## Screenshots / 实机截图
 

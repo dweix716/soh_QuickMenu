@@ -1,5 +1,7 @@
 QuickMenu V1.0 — EN 9.3.2 / CN 9.2.3-cn-rc2
+Official release / 正式版 https://github.com/dweix716/soh_QuickMenu/releases/tag/v1.0
 
+连续滚动、快速反向、选择框与圆框的动画衔接更平滑，滚动时长和重复间隔保持不变。
 中心滚动模式保留另一轴的记忆道具，右上框按上召回，左下框按左召回。换轴时向下或向右直接切到下一件。
 原生 EquipmentCanBeRemoved 与 SwordToggle 设置控制装备卸载。地图闪烁使用原生调色板索引，允许跨层映射编号超过 31。
 中英文构建脚本均使用 V1.0。安装时沿用对应游戏版本的原有资源。
