@@ -30,7 +30,6 @@ An in-game quick menu for Ocarina of Time on PC. Quickly select items and equipm
 
 - Classic Cross and Center Scroll layouts with customizable icons, spacing and bindings.
 - Quick item and equipment selection, shortcut assignment and quantity indicators.
-- V1.0 adds independent axis memory with animated floating items, smoother scrolling and selection transitions, native equipment removal and dungeon map highlight fixes.
 - Native-style dungeon maps with floor navigation, room highlights, and adjustable opacity and background blur.
 
 ### Installation
@@ -45,7 +44,6 @@ An in-game quick menu for Ocarina of Time on PC. Quickly select items and equipm
 
 - 经典十字与中心滚动布局，支持自定义图标、间距和按键。
 - 快速切换道具及装备、绑定快捷键、显示道具数量。
-- V1.0 新增双轴道具记忆与动态圆框，优化滚动及选择框动画，继承原生装备卸载，修复地牢地图闪烁。
 - 原版风格地牢地图，支持楼层切换、当前区域高亮、透明度及背景虚化调节。
 
 ### 安装
@@ -67,7 +65,15 @@ An in-game quick menu for Ocarina of Time on PC. Quickly select items and equipm
 - Controller bindings / 按键设置 — **Settings → Controls → Configure Controller → QuickMenu**
 - Equipment removal / 装备卸载 — **Enhancements → Items → Equipment**
 
-See the [V1.0 changelog](RELEASE_V1.0.md) for floating-item controls and sword removal rules. / 圆框操作及卸剑规则详见[完整更新说明](RELEASE_V1.0.md)。
+## What's new in V1.0 / V1.0 更新内容
+
+- **Axis memory / 双轴道具记忆** — Independent horizontal and vertical selection memory. Use ↑ or ← to recall the floating item, ↓ or → to select the next item on the other axis. / 横竖道具行独立记忆，向上或向左召回圆框道具，向下或向右直接切换另一轴的下一件道具。
+- **Floating item / 圆框候选道具** — Smaller icon, smoother circle with a pointer, synchronized pop-out and retract animations, and continuous floating during scrolling. / 更小的图标、圆润带尖角的圆框、同步弹出与缩回动画，滚动时持续浮动。
+- **Animation / 动画优化** — Smoother scrolling, frame movement and resizing, and floating-item transitions across frame rates. Timing remains unchanged. / 优化不同帧率下的滚动、选择框移动与缩放及圆框动画，改善连续滚动和反向时的衔接，保持原有速度。
+- **Equipment / 装备卸载** — Follows native equipment and sword removal settings, including age restrictions. / 遵循原生剑盾卸载、衣靴复原及年龄限制设置。
+- **Dungeon maps / 地牢地图** — Restored current-room color pulses in the Fire and Water Temples. / 修复火之神殿和水之神殿部分区域的当前房间闪烁。
+
+[Full V1.0 changelog / 完整更新说明](RELEASE_V1.0.md)
 
 ## Build & feedback / 编译与反馈
 
