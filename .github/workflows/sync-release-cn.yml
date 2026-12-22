@@ -1,0 +1,48 @@
+name: Update QuickMenu V1.0 CN Release asset
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-release-cn.yml'
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+jobs:
+  update-cn-release:
+    runs-on: windows-latest
+    steps:
+      - name: Download verified CN build number 42
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 51058923372 --repo ${{ github.repository }} --name soh_QuickMenu_V1.0_CN_Windows_x64 --dir package
+          $info = ConvertFrom-StringData -StringData (Get-Content -Raw -LiteralPath 'package/BUILD_INFO.txt')
+          if ($info.Source -ne '57064f34a29bf687d08c7da5afcc6e91622ef412' -or $info.Edition -ne 'CN') {
+            throw 'Unexpected build metadata; refusing to update release'
+          }
+          $exes = @(Get-ChildItem package -File -Filter '*.exe')
+          if ($exes.Count -ne 1 -or $exes[0].Length -lt 1MB) { throw 'Missing or invalid CN executable' }
+          if ((Get-FileHash -LiteralPath $exes[0].FullName -Algorithm SHA256).Hash -ne $info.SHA256) {
+            throw 'CN EXE hash does not match BUILD_INFO.txt'
+          }
+      - name: Package and replace only CN release asset
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $name = 'soh_QuickMenu_V1.0_CN_Windows_x64.zip'
+          Compress-Archive -Path 'package/*.exe','package/BUILD_INFO.txt' -DestinationPath $name -CompressionLevel Optimal
+          $hash = (Get-FileHash -LiteralPath $name -Algorithm SHA256).Hash.ToLowerInvariant()
+          gh release upload v1.0 $name --repo ${{ github.repository }} --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }
+          $release = gh api 'repos/${{ github.repository }}/releases/tags/v1.0' | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot read release description' }
+          $pattern = '(?m)^- CN `[0-9a-fA-F]{64}`'
+          if ($release.body -notmatch $pattern) { throw 'CN checksum line missing; update manually' }
+          $replacement = '- CN ' + [char]96 + $hash + [char]96
+          $notes = [regex]::Replace($release.body, $pattern, $replacement)
+          $notes | Set-Content -LiteralPath release-notes.txt -Encoding utf8
+          gh release edit v1.0 --repo ${{ github.repository }} --notes-file release-notes.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Release notes update failed' }
+          Write-Output "CN Release asset updated; SHA256: $hash"
