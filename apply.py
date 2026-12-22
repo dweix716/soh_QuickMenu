@@ -262,6 +262,31 @@ edit('libultraship/src/fast/interpreter.cpp',[(
     gfx->mRdp->textures_changed[0] = false;
     gfx->mRdp->textures_changed[1] = false;""")])
 
+# Backport texture-cache lifetime fixes from official 9.3.2 to the CN renderer.
+# Work on staged text so the framebuffer adapter above is preserved.
+if has_chinese:
+    original, patched = changes[interp_path]
+    cache_fixes = [
+    [
+        "    mTextureCache.map.clear();\n    mTextureCache.lru.clear();\n}",
+        "    mTextureCache.map.clear();\n    mTextureCache.lru.clear();\n    mTextureCache.map.reserve(TEXTURE_CACHE_MAX_SIZE);\n    for (auto& texture : mRenderingState.mTextures) texture = nullptr;\n}"
+    ],
+    [
+        "        mTextureCache.free_texture_ids.push_back(it->second.texture_id);\n        mTextureCache.map.erase(it);",
+        "        mTextureCache.free_texture_ids.push_back(it->second.texture_id);\n        for (auto& texture : mRenderingState.mTextures) {\n            if (texture == &*it) texture = nullptr;\n        }\n        mTextureCache.map.erase(it);"
+    ],
+    [
+        "            if (it->first.texture_addr == origAddr) {\n                mTextureCache.lru.erase(it->second.lru_location);",
+        "            if (it->first.texture_addr == origAddr) {\n                for (auto& texture : mRenderingState.mTextures) {\n                    if (texture == &*it) texture = nullptr;\n                }\n                mTextureCache.lru.erase(it->second.lru_location);"
+    ]
+]
+    for old_anchor, new_code in cache_fixes:
+        if patched.count(old_anchor) != 1:
+            raise SystemExit('CN texture cache safety anchor mismatch; no files changed')
+        patched = patched.replace(old_anchor, new_code, 1)
+    changes[interp_path] = (original, patched)
+    print('QuickMenu CN: texture cache lifetime fixes applied')
+
 # Apply the marker decoder to the already staged interpreter text. Never
 # touch normal texture rectangles, original pause draws or backend APIs.
 if exact_rect:
