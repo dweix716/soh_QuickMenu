@@ -63,7 +63,6 @@ An in-game quick menu for Ocarina of Time on PC. Quickly select items and equipm
 
 - QuickMenu settings / 功能设置 — **Enhancements → Items → QuickMenu**
 - Controller bindings / 按键设置 — **Settings → Controls → Configure Controller → QuickMenu**
-- Equipment removal / 装备卸载 — **Enhancements → Items → Equipment**
 
 ## What's new in V1.0 / V1.0 更新内容
 
