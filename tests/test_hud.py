@@ -9,6 +9,10 @@ ROOT = Path(__file__).resolve().parents[1]
 STUB = r"""
 #include <assert.h>
 #include <math.h>
+#include <stdint.h>
+typedef uint32_t u32;
+static u32 now;
+u32 QuickMenu_NowMs(void){return now;}
 typedef struct { float unk_1F4; } InterfaceContext;
 typedef struct { struct { int state, debugState; } pauseCtx; } PlayState;
 enum { DO_ACTION_RETURN = 3, DO_ACTION_DECIDE = 6, DO_ACTION_NONE = 10 };
@@ -32,7 +36,7 @@ static char* Interface_ActionLabelTexture(int action,int slot){
 
 CHECKS = r"""
 static void finish(PlayState* play) {
-    for(int i=0;i<32;i++) QM_HudPrepare(play,1);
+    for(int i=0;i<32;i++) { now+=50; QM_HudPrepare(play,1); }
     assert(!qmHud.phase);
 }
 int main(void) {
@@ -64,7 +68,16 @@ int main(void) {
     assert(QM_HudATexture(&native)==&names[6]);
     assert(QM_HudAAlpha(255)==70 && qmHud.angle==0 && !qmHud.phase);
     blend=0.4f; QM_HudPrepare(&play,1);
-    assert(QM_HudAAlpha(255)==102 && !qmHud.phase);
+    assert(QM_HudAAlpha(255)==32 && !qmHud.phase);
+    /* Native timer resets and follows 30 Hz, independently of rendering FPS. */
+    u32 start=now;
+    const u32 ticks[]={34,67,100,134,167,200,234};
+    const int expected[]={64,96,128,160,192,224,255};
+    for(int i=0;i<7;i++){
+        now=start+ticks[i]; QM_HudPrepare(&play,1);
+        assert(QM_HudAAlpha(255)==expected[i]);
+        assert(!qmHud.phase && QM_HudATexture(&native)==&names[6]);
+    }
     finish(&play);
     assert(QM_HudAAlpha(255)==255);
     assert(QM_HudATexture(&native)==&names[6]);
@@ -89,6 +102,22 @@ int main(void) {
     assert(QM_HudAAlpha(255)==255 && QM_HudAAlpha(0)==0);
     item=-1; QM_HudPrepare(&play,1);
     assert(QM_HudATexture(&native)==&names[6] && QM_HudAAlpha(255)==70 && !qmHud.phase);
+    item=1; QM_HudPrepare(&play,1);
+    assert(QM_HudAAlpha(255)==32);
+    now+=100; QM_HudPrepare(&play,1);
+    assert(QM_HudAAlpha(255)==128);
+    item=-1; QM_HudPrepare(&play,1);
+    assert(QM_HudAAlpha(255)==70);
+    item=1; QM_HudPrepare(&play,1);
+    assert(QM_HudAAlpha(255)==32);
+    /* The same elapsed time yields the same opacity at different update rates. */
+    QM_HudState a={0}, b={0};
+    a.alpha=b.alpha=70;
+    for(u32 t=0;t<=200;t+=50) QM_HudUpdateAlpha(&a,1,t);
+    for(u32 t=0;t<=200;t+=10) QM_HudUpdateAlpha(&b,1,t);
+    assert(a.alpha==224 && b.alpha==224);
+    QM_HudUpdateAlpha(&a,1,1000);
+    assert(a.alpha==255);
     play.pauseCtx.state=1; QM_HudPrepare(&play,1);
     assert(QM_HudAngle(&ctx)==1234 && QM_HudBTexture(&native)==&native);
     return 0;
