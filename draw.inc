@@ -734,12 +734,7 @@ static void* qmDungeonTitleTexs[] = {
         gPauseDekuTitleJPNTex, gPauseDodongoTitleJPNTex,   gPauseJabuTitleJPNTex,   gPauseForestTitleJPNTex,
         gPauseFireTitleJPNTex, gPauseWaterTitleJPNTex,     gPauseSpiritTitleJPNTex, gPauseShadowTitleJPNTex,
         gPauseBotWTitleJPNTex, gPauseIceCavernTitleJPNTex,
-#if QM_HAS_CHINESE_TITLES
-        // LANGUAGE_CHI
-        gPauseDekuTitleCHITex, gPauseDodongoTitleCHITex,   gPauseJabuTitleCHITex,   gPauseForestTitleCHITex,
-        gPauseFireTitleCHITex, gPauseWaterTitleCHITex,     gPauseSpiritTitleCHITex, gPauseShadowTitleCHITex,
-        gPauseBotWTitleCHITex, gPauseIceCavernTitleCHITex,
-#endif
+
     };
 static void* qmFloorIconTexs[] = {
         gDungeonMapBlankFloorButtonTex, gDungeonMap8FButtonTex, gDungeonMap7FButtonTex, gDungeonMap6FButtonTex,
@@ -929,7 +924,15 @@ static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
     if(!QuickMenu_MapAvailable() || m<0 || m>=10 || f<0 || f>=8 || !gMapData || a<=0)return;
     idx=gMapData->dgnMinimapTexIndexBase[m]+gMapData->floorTexIndexOffset[m][f];
     if(idx<0 || idx+1>=ARRAY_COUNT(qmDungeonTexs))return;
-    if(lang<0 || lang>=ARRAY_COUNT(qmDungeonTitleTexs)/10)lang=0;
+    /* Chinese title resources may use a different layout/format or be absent
+     * from the installed OTR. Use the known native English title for Chinese
+     * until the CN title renderer can be verified. Never index by enum order. */
+    switch(lang){
+        case LANGUAGE_GER: lang=1; break;
+        case LANGUAGE_FRA: lang=2; break;
+        case LANGUAGE_JPN: lang=3; break;
+        default: lang=0; break;
+    }
     if(x<left+87*scale)x=left+87*scale;if(x>right-87*scale)x=right-87*scale;
     if(y<4+76*scale)y=4+76*scale;if(y>236-76*scale)y=236-76*scale;
     func_8008A994(&play->interfaceCtx);Gfx_SetupDL_39Overlay(play->state.gfxCtx);
