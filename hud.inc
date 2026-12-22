@@ -1,21 +1,18 @@
-/* Draw-only HUD action override. Use the native action texture resolver and
- * the original A-button half-turn, leaving InterfaceContext's live action,
- * texture slots, alpha, positions and gameplay hooks untouched. */
+/* QuickMenu A/B action hints use the native HUD geometry, textures and timing.
+ * Keep live gameplay actions, button status, texture slots and alpha untouched. */
 extern int QuickMenu_IsOpen(void), QuickMenu_IsVisible(void);
-extern int QuickMenu_MapFocus(void), QuickMenu_MapAvailable(void);
-extern int QuickMenu_GetCenter(void), QuickMenu_Session(void);
-extern float QuickMenu_MapBlend(void);
+extern int QuickMenu_CanConfirm(void), QuickMenu_Session(void);
 
-enum { QM_HUD_GAME, QM_HUD_DECIDE, QM_HUD_BLANK };
+enum { QM_HUD_GAME, QM_HUD_DECIDE };
 typedef struct {
-    int shown, target, phase, session, wasOpen, showReturn;
+    int shown, target, phase, session, showReturn, alpha;
     float angle;
 } QM_HudState;
 static QM_HudState qmHud;
 
 static void QM_HudStep(QM_HudState* s, int target, float frames) {
-    /* Match Interface_Update: turn the old face 90 degrees, replace the
-     * texture, then turn the new face from -90 degrees to zero. */
+    /* Same half-turn and WREG(5) increments as Interface_Update.
+     * Play_Draw runs once per logical game frame, with SoH interpolation. */
     if (target != s->target) {
         s->target = target;
         s->phase = 1;
@@ -36,38 +33,43 @@ static void QM_HudStep(QM_HudState* s, int target, float frames) {
 }
 
 static void QM_HudPrepare(PlayState* play, int fullUi) {
-    int open = QuickMenu_IsOpen();
-    int session = QuickMenu_Session();
-    int target = QM_HUD_GAME;
+    int open = QuickMenu_IsOpen(), session = QuickMenu_Session();
     if (!fullUi || GameInteractor_NoUIActive() || play->pauseCtx.state || play->pauseCtx.debugState ||
-        (qmHud.wasOpen && !open && !QuickMenu_IsVisible()) ||
-        (session != qmHud.session && !open)) {
+        session != qmHud.session) {
         qmHud = (QM_HudState){0};
         qmHud.session = session;
-        return;
+        qmHud.alpha = 255;
+        if (!fullUi || GameInteractor_NoUIActive() || play->pauseCtx.state || play->pauseCtx.debugState || !open)
+            return;
     }
-    if (session != qmHud.session) {
-        qmHud = (QM_HudState){0};
-        qmHud.session = session;
-    }
-    qmHud.wasOpen = open;
     qmHud.showReturn = open;
     if (open) {
-        target = (QuickMenu_MapFocus() ||
-                  (QuickMenu_MapAvailable() && QuickMenu_MapBlend() >= 0.5f) ||
-                  QuickMenu_GetCenter() < 0) ? QM_HUD_BLANK : QM_HUD_DECIDE;
+        /* A keeps Decide on both item and map pages. Disabled status uses the
+         * native 70 alpha; enabling it restores alpha in native 32-unit steps.
+         * Switching pages never rotates or replaces the action label. */
+        if (!QuickMenu_CanConfirm()) qmHud.alpha = 70;
+        else if (qmHud.alpha < 255) {
+            qmHud.alpha += 32;
+            if (qmHud.alpha > 255) qmHud.alpha = 255;
+        }
     }
-    QM_HudStep(&qmHud, target, WREG(5));
+    QM_HudStep(&qmHud, open ? QM_HUD_DECIDE : QM_HUD_GAME, WREG(5));
 }
 
 static float QM_HudAngle(InterfaceContext* interfaceCtx) {
     return (qmHud.phase || qmHud.shown != QM_HUD_GAME) ? qmHud.angle : interfaceCtx->unk_1F4;
 }
 
+static int QM_HudAAlpha(int nativeAlpha) {
+    /* Both the A background and its text use this exact same alpha.
+     * Return to the actual native alpha once the gameplay face is visible. */
+    if (qmHud.shown != QM_HUD_DECIDE || nativeAlpha == 0) return nativeAlpha;
+    return qmHud.alpha;
+}
+
 static void* QM_HudATexture(void* nativeTexture) {
     if (qmHud.shown == QM_HUD_GAME) return nativeTexture;
-    /* Slots 4 and 5 are private to QuickMenu, separate from native slots. */
-    return Interface_ActionLabelTexture(qmHud.shown == QM_HUD_DECIDE ? DO_ACTION_DECIDE : DO_ACTION_NONE, 4);
+    return Interface_ActionLabelTexture(DO_ACTION_DECIDE, 4);
 }
 
 static void* QM_HudBTexture(void* nativeTexture) {

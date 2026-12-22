@@ -18,7 +18,7 @@ int QuickMenu_IsOpen(void){return open;}
 int QuickMenu_IsVisible(void){return visible;}
 int QuickMenu_MapFocus(void){return map;}
 int QuickMenu_MapAvailable(void){return available;}
-int QuickMenu_GetCenter(void){return item;}
+int QuickMenu_CanConfirm(void){return item>=0 && !map && (!available || blend<0.5f);}
 int QuickMenu_Session(void){return session;}
 float QuickMenu_MapBlend(void){return blend;}
 int GameInteractor_NoUIActive(void){return noUI;}
@@ -54,22 +54,30 @@ int main(void) {
     QM_HudPrepare(&play,1);
     assert(qmHud.phase==2 && qmHud.angle==-15700.0f);
     assert(QM_HudATexture(&native)==&names[6]);
+    assert(QM_HudAAlpha(255)==255);
     finish(&play);
     assert(qmHud.angle==0 && QM_HudAngle(&ctx)==0);
     available=map=1; blend=1; QM_HudPrepare(&play,1); finish(&play);
-    assert(QM_HudATexture(&native)==&names[10]);
+    assert(QM_HudATexture(&native)==&names[6]);
+    assert(QM_HudAAlpha(255)==70 && qmHud.angle==0 && !qmHud.phase);
     map=0; QM_HudPrepare(&play,1); finish(&play);
-    assert(QM_HudATexture(&native)==&names[10]);
-    blend=0.4f; QM_HudPrepare(&play,1); finish(&play);
+    assert(QM_HudATexture(&native)==&names[6]);
+    assert(QM_HudAAlpha(255)==70 && qmHud.angle==0 && !qmHud.phase);
+    blend=0.4f; QM_HudPrepare(&play,1);
+    assert(QM_HudAAlpha(255)==102 && !qmHud.phase);
+    finish(&play);
+    assert(QM_HudAAlpha(255)==255);
     assert(QM_HudATexture(&native)==&names[6]);
     open=0; QM_HudPrepare(&play,1);
     assert(QM_HudBTexture(&native)==&native);
-    finish(&play);
+    visible=0; finish(&play);
     assert(QM_HudATexture(&native)==&native && QM_HudAngle(&ctx)==1234);
+    assert(QM_HudAAlpha(190)==190);
     assert(ctx.unk_1F4==1234);
     visible=0; session++; open=visible=1; item=-1;
     QM_HudPrepare(&play,1); finish(&play);
-    assert(QM_HudATexture(&native)==&names[10]);
+    assert(QM_HudATexture(&native)==&names[6]);
+    assert(QM_HudAAlpha(255)==70 && qmHud.angle==0 && !qmHud.phase);
     noUI=1; QM_HudPrepare(&play,1);
     assert(QM_HudATexture(&native)==&native && QM_HudBTexture(&native)==&native);
     noUI=0; open=0; visible=0; QM_HudPrepare(&play,1);
@@ -78,6 +86,9 @@ int main(void) {
     assert(QM_HudATexture(&native)==&native && QM_HudBTexture(&native)==&native);
     QM_HudPrepare(&play,1); finish(&play);
     assert(QM_HudATexture(&native)==&names[6]);
+    assert(QM_HudAAlpha(255)==255 && QM_HudAAlpha(0)==0);
+    item=-1; QM_HudPrepare(&play,1);
+    assert(QM_HudATexture(&native)==&names[6] && QM_HudAAlpha(255)==70 && !qmHud.phase);
     play.pauseCtx.state=1; QM_HudPrepare(&play,1);
     assert(QM_HudAngle(&ctx)==1234 && QM_HudBTexture(&native)==&native);
     return 0;
@@ -95,3 +106,4 @@ class HudTests(unittest.TestCase):
 
 if __name__=='__main__':
     unittest.main()
+

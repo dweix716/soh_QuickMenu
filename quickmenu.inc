@@ -435,6 +435,7 @@ static int QM_EquipChoice(int type,int value){
     }
     return value;
 }
+int QuickMenu_CanConfirm(void);
 static void QM_Confirm(PlayState* play,int key) {
     int d=qmLastDir,n=qmLastIndex,item,slot,type,value,i,same;
     if(d<0 || n<0 || n>=qmCount[d])return;
@@ -593,7 +594,7 @@ static int QM_Tick(PlayState* play) {
     /* During the L3 return, allow navigation but discard confirmation
      * edges until the item layer is visible in front, including reversals. */
     if(qmMapAvailable && QuickMenu_MapBlend()>=0.5f)return 1;
-    if(in->press.button & BTN_A)QM_Confirm(play,-1);
+    if((in->press.button & BTN_A) && QuickMenu_CanConfirm())QM_Confirm(play,-1);
     for(k=0;k<(CVarGetInteger(CVAR_ENHANCEMENT("DpadEquips"),0)?7:3);k++)if(in->press.button & keys[k]){QM_Confirm(play,k);break;}
     return 1;
 }
@@ -612,6 +613,13 @@ int QuickMenu_GetCenterSlot(void){return QuickMenu_GetSlot(qmLastDir,qmLastIndex
 int QuickMenu_GetDir(void){return qmDir;}
 int QuickMenu_GetIndex(void){return qmIndex;}
 int QuickMenu_GetCenter(void){return QuickMenu_GetItem(qmLastDir,qmLastIndex);}
+/* Use the same selection, readiness and map gates as QM_Tick/QM_Confirm. */
+int QuickMenu_CanConfirm(void){
+    int d=qmLastDir,n=qmLastIndex;
+    return qmOpen && qmReady && !qmMapFocus &&
+        (!qmMapAvailable || QuickMenu_MapBlend()<0.5f) &&
+        d>=0 && d<4 && n>=0 && n<qmCount[d] && qmEntries[d][n].type>=0;
+}
 void QuickMenu_Reset(void){
     qmGameplayPaused=0;QM_ClearFeedback();QM_ClearAnimation();qmMapAvailable=qmMapFocus=0;qmMapFrom=0;qmSession++;qmPreviousR3=qmPreviousMap=0;}
 
@@ -834,3 +842,4 @@ static void QM_BlurScene(PlayState* play){
     if(qmMapAvailable)QuickMenu_DrawBackLayer(play);
     else QuickMenu_DrawBlurBackground(play,0,1.0f,0);
 }
+
