@@ -74,7 +74,7 @@ Some rooms use a different map index when they span floors. QuickMenu now follow
 
 <a href="https://github.com/user-attachments/assets/71aa61bd-2681-471d-b1d2-7d589bdd9d11"><img src="https://github.com/user-attachments/assets/71aa61bd-2681-471d-b1d2-7d589bdd9d11" width="49%" alt="QuickMenu screenshot 1" /></a>
 <a href="https://github.com/user-attachments/assets/4f7fa5f0-48f8-4894-b64f-a065022b5461"><img src="https://github.com/user-attachments/assets/4f7fa5f0-48f8-4894-b64f-a065022b5461" width="49%" alt="QuickMenu screenshot 2" /></a>
-<a href="https://github.com/user-attachments/assets/7e1c9ed9-a560-4970-856b-6381c09180b3"><img src="https://github.com/user-attachments/assets/7e1c9ed9-a560-4970-856b-6381c09180b3" width="49%" alt="QuickMenu screenshot 3" /></a>
+<a href="docs/screenshots/1.0-1.webp"><img src="docs/screenshots/1.0-1.webp" width="49%" alt="QuickMenu V1.0 screenshot 3" /></a>
 <a href="https://github.com/user-attachments/assets/28342d67-7b11-4eeb-9349-946ae3c8bbf2"><img src="https://github.com/user-attachments/assets/28342d67-7b11-4eeb-9349-946ae3c8bbf2" width="49%" alt="QuickMenu screenshot 4" /></a>
 
 ## English
