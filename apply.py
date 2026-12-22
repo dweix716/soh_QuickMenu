@@ -57,6 +57,46 @@ def edit(rel, replacements):
         s=s.replace(a,b,1)
     changes[p]=(old,s)
 edit('soh/src/code/z_play.c',[( 'void Play_Update(PlayState* play) {', (here/'quickmenu.inc').read_text()+'\nvoid Play_Update(PlayState* play) {'),('void Play_DrawOverlayElements(PlayState* play) {','void Play_DrawOverlayElements(PlayState* play) {\n    QM_BlurScene(play);'),('void Play_Destroy(GameState* thisx) {','void QuickMenu_Reset(void);\nvoid Play_Destroy(GameState* thisx) {\n    QuickMenu_Reset();'),('    if ((HREG(80) != 10) || (HREG(81) != 0)) {\n        Play_Update(play);','    qmGameplayPaused = QM_Tick(play);\n    if (!qmGameplayPaused && ((HREG(80) != 10) || (HREG(81) != 0))) {\n        Play_Update(play);'), ('    if (CVarGetInteger(CVAR_CHEAT("TimeSync"), 0)) {','    if (!qmGameplayPaused && CVarGetInteger(CVAR_CHEAT("TimeSync"), 0)) {')])
+# Resolve action text exactly as the corresponding native language loader does.
+# Its original state updates remain in the wrapper; extra slots are draw-only.
+hud_source=(here/'hud.inc').read_text(encoding='utf-8')
+hud_path=root/'soh/src/code/z_parameter.c'
+hud_backup=hud_path.with_suffix(hud_path.suffix+'.quickmenu.bak')
+hud_native=(hud_backup if hud_backup.exists() else hud_path).read_text(encoding='utf-8')
+hud_load_start=hud_native.index('void Interface_LoadActionLabel(InterfaceContext* interfaceCtx, u16 action, s16 loadOffset) {')
+hud_load_end=hud_native.index('\nvoid Interface_SetDoAction(',hud_load_start)
+hud_load=hud_native[hud_load_start:hud_load_end]
+hud_lookup,hud_assign=hud_load.split('    char* segment = interfaceCtx->doActionSegment[loadOffset];',1)
+hud_lookup=hud_lookup.replace('void Interface_LoadActionLabel(InterfaceContext* interfaceCtx, u16 action, s16 loadOffset) {',
+                             'static char* Interface_ActionLabelTexture(u16 action, s16 loadOffset) {',1)
+hud_lookup=hud_lookup.replace('static char newName[4][512];','static char newName[6][512];',1)
+assert 'newName[6][512]' in hud_lookup
+hud_lookup+='    return action != DO_ACTION_NONE ? doAction : gEmptyTexture;\n}\n\n'
+hud_wrapper='void Interface_LoadActionLabel(InterfaceContext* interfaceCtx, u16 action, s16 loadOffset) {\n'
+hud_wrapper+='    interfaceCtx->doActionSegment[loadOffset] = Interface_ActionLabelTexture(action, loadOffset);\n'
+hud_wrapper+='    gSegments[7] = interfaceCtx->doActionSegment[loadOffset];\n}\n'
+hud_button='void Interface_DrawActionButton(PlayState* play, f32 x, f32 y) {'
+hud_rotate='    Matrix_RotateX(interfaceCtx->unk_1F4 / 10000.0f, MTXMODE_APPLY);'
+hud_native_angle='Matrix_RotateX(QM_HudAngle(interfaceCtx) / 10000.0f, MTXMODE_APPLY);'
+hud_a_draw="""        if ((interfaceCtx->unk_1EC < 2) || (interfaceCtx->unk_1EC == 3)) {
+            Interface_DrawActionLabel(play->state.gfxCtx, interfaceCtx->doActionSegment[0]);
+        } else {
+            Interface_DrawActionLabel(play->state.gfxCtx, interfaceCtx->doActionSegment[1]);
+        }"""
+hud_b_tex='gDPLoadTextureBlock_4b(OVERLAY_DISP++, interfaceCtx->doActionSegment[1], G_IM_FMT_IA, DO_ACTION_TEX_WIDTH(),'
+hud_prepare='    if (GameInteractor_NoUIActive()) {\n        return;\n    }\n\n    OPEN_DISPS(play->state.gfxCtx);\n\n    gSPSegment(OVERLAY_DISP++, 0x02, interfaceCtx->parameterSegment);'
+hud_rot_button='    Matrix_Translate(-137.0f + x, 97.0f - y, XREG(18) / 10.0f, MTXMODE_NEW);\n    Matrix_Scale(1.0f, 1.0f, 1.0f, MTXMODE_APPLY);\n'+hud_rotate
+hud_rot_label='        Matrix_Translate(-138.0f + rAIconX, rAIconY, WREG(46 + languageOffset) / 10.0f, MTXMODE_NEW);\n        Matrix_Scale(1.0f, 1.0f, 1.0f, MTXMODE_APPLY);\n    '+hud_rotate
+hud_patches=[
+    (hud_load,hud_lookup+hud_wrapper),
+    (hud_button,hud_source+'\n'+hud_button),
+    (hud_rot_button,hud_rot_button.replace('Matrix_RotateX(interfaceCtx->unk_1F4 / 10000.0f, MTXMODE_APPLY);',hud_native_angle)),
+    (hud_rot_label,hud_rot_label.replace('Matrix_RotateX(interfaceCtx->unk_1F4 / 10000.0f, MTXMODE_APPLY);',hud_native_angle)),
+    (hud_prepare,'    QM_HudPrepare(play, fullUi);\n'+hud_prepare),
+    ('        if (!(interfaceCtx->unk_1FA)) {','        if (!(interfaceCtx->unk_1FA) && !qmHud.showReturn) {'),
+    (hud_b_tex,hud_b_tex.replace('interfaceCtx->doActionSegment[1]','QM_HudBTexture(interfaceCtx->doActionSegment[1])')),
+    (hud_a_draw,hud_a_draw.replace('interfaceCtx->doActionSegment[0]','QM_HudATexture(interfaceCtx->doActionSegment[0])').replace('interfaceCtx->doActionSegment[1]','QM_HudATexture(interfaceCtx->doActionSegment[1])')),
+]
 edit('soh/src/code/z_parameter.c', [('void Interface_Draw(PlayState* play) {','extern int QuickMenu_IsGameplayPaused(void);\n'+draw_source+'\nvoid Interface_Draw(PlayState* play) {'),('    CLOSE_DISPS(play->state.gfxCtx);\n}\n\nvoid Interface_DrawTotalGameplayTimer','    CLOSE_DISPS(play->state.gfxCtx);\n    QuickMenu_Draw(play);\n}\n\nvoid Interface_DrawTotalGameplayTimer'),
 ('        if ((play->pauseCtx.state == 0) && (play->pauseCtx.debugState == 0)) {\n            if (gSaveContext.minigameState != 1) {',
      '        if (!QuickMenu_IsGameplayPaused() && (play->pauseCtx.state == 0) && (play->pauseCtx.debugState == 0)) {\n            if (gSaveContext.minigameState != 1) {'),
@@ -64,7 +104,7 @@ edit('soh/src/code/z_parameter.c', [('void Interface_Draw(PlayState* play) {','e
      '        if (!QuickMenu_IsGameplayPaused() && (gSaveContext.subTimerState == SUBTIMER_STATE_RESPAWN) &&'),
     ('        if ((play->pauseCtx.state == 0) && (play->pauseCtx.debugState == 0) &&\n            (play->gameOverCtx.state == GAMEOVER_INACTIVE)',
      '        if (!QuickMenu_IsGameplayPaused() && (play->pauseCtx.state == 0) && (play->pauseCtx.debugState == 0) &&\n            (play->gameOverCtx.state == GAMEOVER_INACTIVE)'),
-])
+]+hud_patches)
 # The two upstreams request intermediate matrices at different points in
 # their frame loops, but both pass a normalized step through this function.
 motion_source=(here/'motion.inc').read_text(encoding='utf-8')
