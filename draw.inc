@@ -6,6 +6,7 @@
 #include "textures/icon_item_fra_static/icon_item_fra_static.h"
 #include "textures/icon_item_jpn_static/icon_item_jpn_static.h"
 #include <math.h>
+#include <stdio.h>
 extern int QuickMenu_GetItem(int d,int n),QuickMenu_GetCount(int d),QuickMenu_IsOpen(void),QuickMenu_GetDir(void),QuickMenu_GetIndex(void),QuickMenu_GetCenter(void),QuickMenu_GetSlot(int d,int n),QuickMenu_GetCenterSlot(void);
 extern int QuickMenu_IsVisible(void),QuickMenu_MapFocus(void);
 extern u32 QuickMenu_NowMs(void);
@@ -734,7 +735,12 @@ static void* qmDungeonTitleTexs[] = {
         gPauseDekuTitleJPNTex, gPauseDodongoTitleJPNTex,   gPauseJabuTitleJPNTex,   gPauseForestTitleJPNTex,
         gPauseFireTitleJPNTex, gPauseWaterTitleJPNTex,     gPauseSpiritTitleJPNTex, gPauseShadowTitleJPNTex,
         gPauseBotWTitleJPNTex, gPauseIceCavernTitleJPNTex,
-
+#if QM_HAS_CHINESE_TITLES
+        // LANGUAGE_CHI
+        gPauseDekuTitleCHITex, gPauseDodongoTitleCHITex,   gPauseJabuTitleCHITex,   gPauseForestTitleCHITex,
+        gPauseFireTitleCHITex, gPauseWaterTitleCHITex,     gPauseSpiritTitleCHITex, gPauseShadowTitleCHITex,
+        gPauseBotWTitleCHITex, gPauseIceCavernTitleCHITex,
+#endif
     };
 static void* qmFloorIconTexs[] = {
         gDungeonMapBlankFloorButtonTex, gDungeonMap8FButtonTex, gDungeonMap7FButtonTex, gDungeonMap6FButtonTex,
@@ -913,6 +919,15 @@ static int QM_ShowChest(PlayState* play,int flag){
     if(play->sceneNum>=SCENE_DEKU_TREE_BOSS && play->sceneNum<=SCENE_SHADOW_TEMPLE_BOSS)return 0;
     return flag<0 || !Flags_GetTreasure(play,flag);
 }
+/* Temporary diagnostic: cap disk writes per menu session. */
+static void QM_MapTrace(const char* stage,int m,int f,int lang,int idx,int rear){
+    static int session=-1, count=0;
+    int current=QuickMenu_Session();
+    if(session!=current){session=current;count=0;}
+    if(count++>=180)return;
+    FILE* fp=fopen("QuickMenu-map-debug.log","a");
+    if(fp){fprintf(fp,"session=%d stage=%s map=%d floor=%d lang=%d idx=%d rear=%d\n",current,stage,m,f,lang,idx,rear);fflush(fp);fclose(fp);}
+}
 static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
     int m=gSaveContext.mapIndex,f=QuickMenu_MapFloor(),i,j,idx,lang=gSaveContext.language;
     int a=(int)(255.0f*(rear?1.0f:QuickMenu_MapFrontAlpha())*opacity+0.5f);
@@ -922,19 +937,13 @@ static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
     float left=OTRGetRectDimensionFromLeftEdge(0)+4,right=OTRGetRectDimensionFromRightEdge(320)-4;
     Gfx* dl;u8* palette;u8 basePalette[32];int pulseRoom;PauseMapMarkData* marks;
     if(!QuickMenu_MapAvailable() || m<0 || m>=10 || f<0 || f>=8 || !gMapData || a<=0)return;
+    QM_MapTrace("validated",m,f,lang,-1,rear);
     idx=gMapData->dgnMinimapTexIndexBase[m]+gMapData->floorTexIndexOffset[m][f];
     if(idx<0 || idx+1>=ARRAY_COUNT(qmDungeonTexs))return;
-    /* Chinese title resources may use a different layout/format or be absent
-     * from the installed OTR. Use the known native English title for Chinese
-     * until the CN title renderer can be verified. Never index by enum order. */
-    switch(lang){
-        case LANGUAGE_GER: lang=1; break;
-        case LANGUAGE_FRA: lang=2; break;
-        case LANGUAGE_JPN: lang=3; break;
-        default: lang=0; break;
-    }
+    if(lang<0 || lang>=ARRAY_COUNT(qmDungeonTitleTexs)/10)lang=0;
     if(x<left+87*scale)x=left+87*scale;if(x>right-87*scale)x=right-87*scale;
     if(y<4+76*scale)y=4+76*scale;if(y>236-76*scale)y=236-76*scale;
+    QM_MapTrace("setup",m,f,lang,idx,rear);
     func_8008A994(&play->interfaceCtx);Gfx_SetupDL_39Overlay(play->state.gfxCtx);
     FrameInterpolation_RecordOpenChild("QuickMenuDungeon",0);
     Matrix_Push();Matrix_Translate(x-160.0f,120.0f-y,0.0f,MTXMODE_NEW);Matrix_Scale(scale/16.0f,scale/16.0f,1.0f,MTXMODE_APPLY);
@@ -947,12 +956,14 @@ static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
     gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
     gDPSetPrimColor(dl++,0,0,255,255,255,a);
     /* Title and completion emblem float just above the map viewport. */
+    QM_MapTrace("title",m,f,lang,idx,rear);
     dl=QM_IA8(play,dl,qmDungeonTitleTexs[m+10*lang],96,16,mapX+96-76,mapY-16,76,12.6667f);
     if(GET_GS_FLAGS(m)==gAreaGsFlags[m]){
         gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);gDPSetPrimColor(dl++,0,0,255,255,255,a);
         gDPLoadTextureBlock(dl++,gQuestIconGoldSkulltulaTex,G_IM_FMT_RGBA,G_IM_SIZ_32b,24,24,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
         dl=QM_Quad(play,dl,mapX-1,mapY-18,15,15,24,24);
     }
+    QM_MapTrace("palette",m,f,lang,idx,rear);
     pulseRoom=QM_MapPalette(play,m,f,basePalette);
     /* Rebuild only when underlying map data changes, never per pulse phase.
      * Keep the existing display-list cache invalidation for context changes.
@@ -971,6 +982,7 @@ static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
     palette=rear?qmRearPalette:qmPulsePalettes[qmPulseIndex];
     if(!rear)qmPulseIndex=(qmPulseIndex+1)%40;
     gDPPipeSync(dl++);gDPSetTextureFilter(dl++,G_TF_POINT);gDPSetCombineMode(dl++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);gDPSetPrimColor(dl++,0,0,255,255,255,a);
+    QM_MapTrace("tlut",m,f,lang,idx,rear);
     gDPLoadTLUT_pal16(dl++,0,palette);gDPSetTextureLUT(dl++,G_TT_RGBA16);
     for(i=0;i<2;i++){
         int mirror=CVarGetInteger(CVAR_ENHANCEMENT("MirroredWorld"),0)!=0;Vtx* v=Graph_Alloc(play->state.gfxCtx,4*sizeof(Vtx));
@@ -981,6 +993,7 @@ static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
         gSPVertex(dl++,v,4,0);gSP1Quadrangle(dl++,0,1,2,3,0);
     }
     gDPPipeSync(dl++);gDPSetTextureLUT(dl++,G_TT_NONE);gDPSetTextureFilter(dl++,G_TF_BILERP);
+    QM_MapTrace("marks",m,f,lang,idx,rear);
     if(CHECK_DUNGEON_ITEM(DUNGEON_COMPASS,m)){
         marks=(ResourceMgr_IsGameMasterQuest()?gPauseMapMarkDataTableMasterQuest:gPauseMapMarkDataTable)[idx>>1];
         for(i=0;i<3 && marks[i].markType!=PAUSE_MAP_MARK_NONE;i++)for(j=0;j<marks[i].count && j<12;j++){
@@ -1010,9 +1023,12 @@ static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
     }
     /* Keep native floor art and cursor above the map; rear remains cursor-free.
      * Compact the column toward the map by 7 native units (screenshot comparison). */
+    QM_MapTrace("floors",m,f,lang,idx,rear);
     dl=QM_DrawNativeFloors(play,dl,m,f,mapX-45*floorScale,mapY+28*floorScale,floorScale,a,
         !rear && QuickMenu_MapFocus() && !QuickMenu_MapSide());
+    QM_MapTrace("submit",m,f,lang,idx,rear);
     OVERLAY_DISP=dl;CLOSE_DISPS(play->state.gfxCtx);Matrix_Pop();FrameInterpolation_RecordCloseChild();Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+    QM_MapTrace("complete",m,f,lang,idx,rear);
 }
 /* The cache staging pass has its own interpolation namespace. It is
  * never visible in the final frame; rear cursors are deliberately omitted. */
