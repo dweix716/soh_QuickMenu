@@ -66,11 +66,27 @@ An in-game quick menu for Ocarina of Time on PC. Quickly select items and equipm
 
 ## What's new in V1.0 / V1.0 更新内容
 
-- **Axis memory / 双轴道具记忆** — Independent horizontal and vertical selection memory. Use ↑ or ← to recall the floating item, ↓ or → to select the next item on the other axis. / 横竖道具行独立记忆，向上或向左召回圆框道具，向下或向右直接切换另一轴的下一件道具。
-- **Floating item / 圆框候选道具** — Smaller icon, smoother circle with a pointer, synchronized pop-out and retract animations, and continuous floating during scrolling. / 更小的图标、圆润带尖角的圆框、同步弹出与缩回动画，滚动时持续浮动。
-- **Animation / 动画优化** — Smoother scrolling, frame movement and resizing, and floating-item transitions across frame rates. Timing remains unchanged. / 优化不同帧率下的滚动、选择框移动与缩放及圆框动画，改善连续滚动和反向时的衔接，保持原有速度。
-- **Equipment / 装备卸载** — Follows native equipment and sword removal settings, including age restrictions. / 遵循原生剑盾卸载、衣靴复原及年龄限制设置。
-- **Dungeon maps / 地牢地图** — Restored current-room color pulses in the Fire and Water Temples. / 修复火之神殿和水之神殿部分区域的当前房间闪烁。
+### English
+
+- **Minigame timer fix** — The countdown pauses while QuickMenu is open during a minigame.
+- **Horse stamina HUD fix** — The stamina gauge is hidden while QuickMenu is open on horseback, preventing visual interference.
+- **Axis memory (Scroll mode)** — Horizontal and vertical selections are remembered independently. With the horizontal row active, ↑ recalls the upper-right vertical item and ↓ advances to the next vertical item. With the vertical row active, ← recalls the lower-left horizontal item and → advances to the next horizontal item. Classic Cross controls remain unchanged.
+- **Floating item** — The icon settles at 80% of normal candidate size. A 64-segment circular outline retains its pointer toward the center. Expansion and retraction follow the item-switch animation, and the bubble continues its two-second floating cycle during scrolling.
+- **Animation** — Refined item scrolling, selection-frame movement and scaling, and floating-item transitions across frame rates. Continuous scrolling and rapid reversals transition more smoothly while the original timing and input-repeat interval remain unchanged.
+- **Equipment** — Fixed unequipping with **Equipment Toggle** enabled. Press **A** again on equipped gear. Shields unequip, tunics and boots return to Kokiri gear, and sword removal follows **Sword Toggle Options** and age restrictions.
+- **Dungeon maps** — Restored the native current-room color pulse in affected areas of the Fire and Water Temples, including multi-floor rooms.
+- **Button prompts** — Fixed the green weapon and blue equipment-confirmation labels retaining gameplay prompts when QuickMenu opens.
+
+### 简体中文
+
+- **小游戏计时修复** — 小游戏中打开快捷菜单时，倒计时会暂停。
+- **马匹体力 HUD 修复** — 骑马时打开快捷菜单会隐藏马匹体力槽，避免与菜单发生视觉错乱。
+- **双轴道具记忆（滚动模式）** — 横竖道具行独立记忆。操作横排时，↑ 召回右上的竖排道具，↓ 切换至竖排下一件。操作竖排时，← 召回左下的横排道具，→ 切换至横排下一件。经典十字模式操作保持不变。
+- **圆框候选道具** — 图标停稳后为普通候选图标的 80%。圆框采用 64 段轮廓，保留指向中心的尖角。展开与缩回同步道具切换动画，滚动时持续以 2 秒为周期浮动。
+- **动画优化** — 优化不同帧率下的道具滚动、选择框移动与缩放及圆框过渡，改善连续滚动和快速反向时的衔接，保持原有滚动时长和按键重复间隔。
+- **装备卸载** — 开启 **Equipment Toggle** 后，再次按 **A** 可卸载已装备物品。盾牌可卸下，衣服和靴子恢复为默认绿衣或普通靴子。卸剑遵循 **Sword Toggle Options** 及年龄限制。
+- **地牢地图闪烁** — 修复火之神殿和水之神殿部分区域（含跨层房间）的当前房间变色闪烁。
+- **绿键与蓝键提示修复** — 修复呼出快捷菜单后，绿色武器键与蓝色装备确认键的功能文字提示未更新的问题。
 
 [Full V1.0 changelog / 完整更新说明](RELEASE_V1.0.md)
 
