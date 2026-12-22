@@ -2,7 +2,7 @@
 
 [English](#english) | [简体中文](#简体中文)
 
-[![Release](https://img.shields.io/github/v/release/dweix716/soh_QuickMenu)](https://github.com/dweix716/soh_QuickMenu/releases/latest) ![Platform](https://img.shields.io/badge/platform-Windows%20x64-blue)
+[![Release v1.0](https://img.shields.io/badge/release-v1.0-blue)](https://github.com/dweix716/soh_QuickMenu/releases/tag/v1.0) ![Platform](https://img.shields.io/badge/platform-Windows%20x64-blue)
 
 Quick access to items, equipment and dungeon maps in Ocarina of Time — without opening the original pause menu.
 
