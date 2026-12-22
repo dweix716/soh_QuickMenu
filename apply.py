@@ -23,10 +23,7 @@ def edit(rel, replacements):
     for a,b in replacements:
         if rel == 'soh/src/code/z_play.c' and 'void Audio_PlaySfxGeneral(' in (root/'soh/include/functions.h').read_text(encoding='utf-8'):
             b=b.replace('Audio_PlaySoundGeneral(', 'Audio_PlaySfxGeneral(')
-        if rel == 'soh/soh/Enhancements/controls/SohInputEditorWindow.cpp' and has_chinese:
-            # Encode UTF-8 explicitly for MSVC regardless of system code page.
-            for en, cn in [('Toggle Menu', '切换菜单'), ('Toggle Map', '切换地图')]:
-                b=b.replace('"'+en+'"', '"'+''.join('\\x%02x'%v for v in cn.encode('utf-8'))+'"')
+        # Keep the ASCII QuickMenu labels in both builds for the controller editor font.
         if rel == 'soh/soh/Enhancements/controls/SohInputEditorWindow.cpp' and 'Ship::Context::GetRawInstance()' in old:
             b=b.replace('Ship::Context::GetInstance()', 'Ship::Context::GetRawInstance()')
         # Official 9.3.2 libultraship already registers framebuffer texture IDs.
@@ -158,6 +155,17 @@ rect_patch = """    // QuickMenu-only full viewport rectangle marker (signed 16-
         ulxf = AdjXForAspectRatio(ulxf);
         lrxf = AdjXForAspectRatio(lrxf);
     }"""
+
+# The CN 9.2.3 overlay is shared by HUD, foreground and rear snapshots.
+# A captured Center Scroll frame used 2,565 Gfx entries in the 2,048-entry
+# arena. Graph_InitTHGA derives both pool capacities from sizeof the array.
+# The official 9.3.2 build already has a much larger overlay.
+if has_chinese:
+    edit('soh/include/z64.h', [
+        ('Gfx overlayBuffer[0x800];', 'Gfx overlayBuffer[0x2000];'),
+    ])
+    print('QuickMenu CN: overlay capacity 8192 Gfx per frame')
+
 if '--check-soh' in sys.argv:
     print(f'SoH anchors verified ({len(changes)} files); libultraship not checked; no files changed')
     sys.exit(0)
