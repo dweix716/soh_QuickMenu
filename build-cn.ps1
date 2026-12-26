@@ -1,10 +1,10 @@
 param([string]$WorkDir = "$PSScriptRoot\work-cn", [switch]$ReuseCache)
 $ErrorActionPreference = 'Stop'
-$version = 'V1.0'
+$version = 'V1.1'
 $commit = '9749ffb8a31b5cd61f754f3aea564192e52565c6'
 function Run-Native { param([string]$Command,[string[]]$Arguments) & $Command @Arguments; if ($LASTEXITCODE -ne 0) { throw "${Command} failed: $LASTEXITCODE" } }
 $WorkDir = [IO.Path]::GetFullPath($WorkDir)
-Write-Host "QuickMenu $version (axis memory, equipment toggles and dungeon map pulse) | upstream $commit | source $env:GITHUB_SHA"
+Write-Host "QuickMenu $version (scroll timing, center easing and synchronized badges) | upstream $commit | source $env:GITHUB_SHA"
 if (-not (Select-String -LiteralPath "$PSScriptRoot\quickmenu.inc" -Pattern ('QuickMenu ' + [regex]::Escape($version) + ':') -Quiet)) { throw 'Incorrect QuickMenu source version' }
 if (Test-Path $WorkDir) {
     if (-not $ReuseCache -or -not (Test-Path "$WorkDir\.git")) { throw 'Existing work directory: use a new directory or explicitly enable cache reuse.' }
@@ -27,5 +27,5 @@ $out = Join-Path $PSScriptRoot 'output-cn'; New-Item -ItemType Directory -Path $
 $dest = Join-Path $out "soh_QuickMenu_$version.exe"
 Copy-Item $exe $dest -Force
 $sha = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
-@("GameVersion=9.2.3", "BaseRelease=9.2.3-cn-rc2", "QuickMenu=$version", "Revision=quickmenu-v1.0-axis-memory", "Edition=CN", "Upstream=$commit", "Source=$env:GITHUB_SHA", "SHA256=$sha", "File=$(Split-Path $dest -Leaf)") | Set-Content -LiteralPath (Join-Path $out 'BUILD_INFO.txt') -Encoding utf8
+@("GameVersion=9.2.3", "BaseRelease=9.2.3-cn-rc2", "QuickMenu=$version", "Revision=quickmenu-v1.1-scroll", "Edition=CN", "Upstream=$commit", "Source=$env:GITHUB_SHA", "SHA256=$sha", "File=$(Split-Path $dest -Leaf)") | Set-Content -LiteralPath (Join-Path $out 'BUILD_INFO.txt') -Encoding utf8
 Write-Host "BUILD SUCCESS: $dest (SHA256 $sha)"

@@ -1,4 +1,4 @@
-/* QuickMenu V1.0: direction 0 up, 1 right, 2 down, 3 left. */
+/* QuickMenu V1.1: direction 0 up, 1 right, 2 down, 3 left. */
 extern void QuickMenu_ClearNativeMapTextures(void);
 static int qmMapFocus,qmMapFloor,qmMapSide,qmMapItem,qmPreviousMap,qmMapAvailable,qmSession;
 static float qmMapFrom;
@@ -276,7 +276,7 @@ static float QM_AxisSample(int a,u32 now,float* velocity){
     if(velocity)*velocity=v;
     return p;
 }
-float QuickMenu_AxisPosition(int a,u32 now){return QM_AxisSample(a,now,NULL);}
+float QuickMenu_AxisPosition(int a,u32 now,float* speed){return QM_AxisSample(a,now,speed);}
 static void QM_AxisSettle(int a,u32 now,int interval){
     float speed,current=QM_AxisSample(a,now,&speed),remaining=qmAxisTarget[a]-current;
     int duration=QM_ScrollDurationMs(interval);
@@ -370,7 +370,9 @@ static void QM_AxisMove(int d,u32 now,int interval,int repeat){
     current=QM_AxisSample(a,now,&speed);
     /* Rebase both the logical target and the entire visual track. */
     if(qmWrapMode && (qmAxisTarget[a]>count*4 || qmAxisTarget[a]<-count*4)){
-        int normalized=QM_AxisMod(qmAxisTarget[a],count),shift=normalized-qmAxisTarget[a];
+        /* The render key contains cycle parity. Rebase by an even
+         * number of laps in either direction so the entire row keeps its history. */
+        int normalized=QM_AxisMod(qmAxisTarget[a],2*count),shift=normalized-qmAxisTarget[a];
         current+=(float)shift;qmAxisFrom[a]+=(float)shift;qmAxisTarget[a]=normalized;
     }
     if(a!=qmAxis){

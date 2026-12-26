@@ -20,6 +20,7 @@ class V10(unittest.TestCase):
     def test_render_frames(self):
         source = r"""
 #include <unordered_map>
+#include <chrono>
 #include <math.h>
 #include <cassert>
 struct Mtx {};
@@ -27,6 +28,7 @@ struct MtxF {float mf[4][4];};
 static bool is_recording=true;
 static MtxF mat;
 static MtxF* Matrix_GetCurrent(){return &mat;}
+#include "scroll.inc"
 #include "motion.inc"
 int main(){
     Mtx ring, icon, world;
@@ -38,6 +40,7 @@ int main(){
         float previous=0;
         for(int frame=0;frame<=40;frame++){
             QM_BeginFrame();
+            QuickMenu_SetPoseTime(frame*50u);
             float x=123+3*cosf(frame*0.157079633f);
             mat.mf[3][0]=x;
             mat.mf[0][0]=x/128;
@@ -123,6 +126,17 @@ int main(void){
         if(i==1)assert(fabsf(y-.965925826f)<.00001f);
     }
     qmWrapMode=1; QM_AxisInit();
+    /* Long holds must preserve cycle parity and the sampled position
+       even after a negative rebase. */
+    for(int sign=-1;sign<=1;sign+=2){
+        int count=QuickMenu_AxisCount(0),start=sign*(4*count+1);
+        qmAxisTarget[0]=start;qmAxisFrom[0]=(float)start;
+        QM_AxisMove(sign==1?1:3,100,125,0);
+        int shift=qmAxisTarget[0]-sign-start;
+        assert(shift!=0 && shift%(2*count)==0);
+        assert(QM_AxisSample(0,100,NULL)==start+shift);
+        assert(QM_AxisSample(0,350,NULL)==qmAxisTarget[0]);
+    }
     /* Mid-flight taps retain position and velocity even on a reversal. */
     for(int d=0;d<4;d++){
         qmLastDir=-1;

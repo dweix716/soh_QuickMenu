@@ -80,8 +80,12 @@ static void QM_DrawEquipped(PlayState* play,float x,float y,float size,int alpha
     CLOSE_DISPS(play->state.gfxCtx);
 }
 static int qmItemsRear;
-extern int QuickMenu_Session(void);
+extern int QuickMenu_Session(void),QuickMenu_ScrollMode(void);
 extern void QuickMenu_RecordPose(Mtx* dest,int key,int session);
+extern void QuickMenu_SetPoseTime(u32 now);
+extern void QuickMenu_RecordRow(int session,int axis,int cx,int cy,int size,int center,int gap,
+                                int count,int wrap,int target,float pos,float speed);
+extern void QuickMenu_RecordSlot(int key,float rel);
 static Mtx* QM_Pose(PlayState* play,int key){
     Mtx* dest=MATRIX_NEWMTX(play->state.gfxCtx);
     if(!qmItemsRear)QuickMenu_RecordPose(dest,key,QuickMenu_Session());
@@ -96,15 +100,18 @@ static void QM_DrawIcon(PlayState* play,int item,int slot,float px,float py,floa
     fade=(int)(fade*qmItemsOpacity+0.5f);
     if(fade<=0)return;
     alpha=alpha*fade/255;
-    if(bs>size)bs=(int)size;
+    /* Scroll badges, digits and equipment marks stay in the icon's
+     * 32-unit canvas. Keep Classic's configured HUD pixel sizes. */
+    float local=QuickMenu_ScrollMode()?32.0f:size;
+    if(bs>local)bs=(int)local;
     /* Stable rank ID allows the engine to interpolate the matrix across
      * original game frames; all overlays share the same translation. */
     FrameInterpolation_RecordOpenChild("QuickMenuIcon",id);
     Matrix_Push();
     Matrix_Translate(px-160.0f-size*0.5f,120.0f-py+size*0.5f,0.0f,MTXMODE_NEW);
-    /* Constant local quad: size belongs to the interpolated matrix. */
-    Matrix_Push();
-    Matrix_Scale(size/512.0f,size/512.0f,1.0f,MTXMODE_APPLY);
+    float scale=size/(16.0f*local);
+    Matrix_Scale(scale,scale,1.0f,MTXMODE_APPLY);
+    size=local;
     OPEN_DISPS(play->state.gfxCtx);
     gSPMatrix(OVERLAY_DISP++,QM_Pose(play,2*id),G_MTX_MODELVIEW|G_MTX_LOAD);
     gDPSetAlphaCompare(OVERLAY_DISP++,G_AC_NONE);
@@ -113,11 +120,7 @@ static void QM_DrawIcon(PlayState* play,int item,int slot,float px,float py,floa
     gDPPipeSync(OVERLAY_DISP++);gDPSetPrimColor(OVERLAY_DISP++,0,0,255,255,255,alpha);
     gDPSetCombineMode(OVERLAY_DISP++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);
     gDPLoadTextureBlock(OVERLAY_DISP++,gItemIcons[item],G_IM_FMT_RGBA,G_IM_SIZ_32b,32,32,0,G_TX_NOMIRROR|G_TX_WRAP,G_TX_NOMIRROR|G_TX_WRAP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
-    OVERLAY_DISP=QM_Quad(play,OVERLAY_DISP,x,y,32,32,32,32);
-    /* Restore HUD units for ammo, bindings and the equipment marker. */
-    Matrix_Pop();
-    Matrix_Scale(1.0f/16.0f,1.0f/16.0f,1.0f,MTXMODE_APPLY);
-    gSPMatrix(OVERLAY_DISP++,QM_Pose(play,2*id+1),G_MTX_MODELVIEW|G_MTX_LOAD);
+    OVERLAY_DISP=QM_Quad(play,OVERLAY_DISP,x,y,size,size,32,32);
     CLOSE_DISPS(play->state.gfxCtx);
     if(selected)QM_DrawDiamond(play,x+size*0.5f,y+size*0.5f,size,fade);
     OPEN_DISPS(play->state.gfxCtx);
@@ -159,14 +162,15 @@ static int QM_ArmCapacity(float space,int size,int center,int gap,int limit,int 
  * Account for the selected diamond and for animated corner overlays. */
 static float QM_ArrowClearance(int size,int selected,int equipped,float equipPulse,float bindPulse,int ax,int ay){
     float margin=selected?7.35f:0.0f;
+    float overlayScale=QuickMenu_ScrollMode()?size/32.0f:1.0f;
     if(equipped && (ax<0 || ay<0)){
         float base=size*0.25f,rad=base*(1.0f+0.65f*equipPulse)*0.57735027f;
-        float ext=(rad+0.9f)*(ay<0?1.0f:0.8660254f)-base*0.25f;
+        float ext=(rad+0.9f*overlayScale)*(ay<0?1.0f:0.8660254f)-base*0.25f;
         if(ext>margin)margin=ext;
     }
     if(bindPulse>0.0f && (ax>0 || ay<0)){
         int bs=QM_CFG("KeySize",12,8,24);
-        float ext=(bs>size?size:bs)*0.225f*bindPulse;
+        float ext=fminf((float)size,bs*overlayScale)*0.225f*bindPulse;
         if(ext>margin)margin=ext;
     }
     return margin;
@@ -222,14 +226,10 @@ static void QM_DrawOverflow(PlayState* play,int d,int inward,float cx,float cy,i
 /* Center-scroll rendering: all logical entries are unique. The nearest
  * wrapped copy is chosen only once per item. No scissor clipping: an item
  * is drawn only when its entire texture and overlays fit the screen. */
-extern int QuickMenu_ScrollMode(void),QuickMenu_WrapMode(void),QuickMenu_ActiveAxis(void);
+extern int QuickMenu_WrapMode(void),QuickMenu_ActiveAxis(void);
 extern int QuickMenu_AxisCount(int a),QuickMenu_AxisTarget(int a),QuickMenu_AxisEntry(int a,int k,int* d,int* n);
-extern float QuickMenu_AxisPosition(int a,u32 now);
+extern float QuickMenu_AxisPosition(int a,u32 now,float* speed);
 extern float QuickMenu_Join(float from,float target,float speed,float duration,float t,float* velocity);
-static float QM_ScrollDistance(float rel,int size,int center,int gap){
-    float t=fabsf(rel);float extra=(center-size)*0.5f;
-    return (rel<0?-1.0f:1.0f)*(t*(size+gap)+(t<1.0f?t:1.0f)*extra);
-}
 static void QM_FixedDiamond(PlayState* play,float cx,float cy,float size,int fade){
     const int nominal=32;
     float scale=(size+12.0f)/(nominal+12.0f);
@@ -353,7 +353,8 @@ static void QM_DrawBubble(PlayState* play,int a,int cx,int cy,int size,QM_Bubble
 static void QM_DrawScrollAxis(PlayState* play,int a,int active,QM_Bubble bubble,u32 now,int cx,int cy,int left,int right,int size,int center,int gap,int limit,int alpha,int offset){
     int total=QuickMenu_AxisCount(a),target=QuickMenu_AxisTarget(a),wrap=QuickMenu_WrapMode();
     int neg=a==0?3:0,pos=a==0?1:2,k,d,n,side,rank,fade;float sz;
-    float p=QuickMenu_AxisPosition(a,now),space[2],edgePos[2]={0,0};
+    float speed,p=QuickMenu_AxisPosition(a,now,&speed),space[2],edgePos[2]={0,0};
+    int track=active && !qmItemsRear && QuickMenu_IsOpen() && !QuickMenu_MapFocus() && bubble.amount==0.0f;
     int cap[2],visible[2],edgeD[2]={-1,-1},edgeN[2]={-1,-1},edgeSize[2]={0,0},settled[2]={1,1};
     space[0]=a==0?cx-left:cy-4;space[1]=a==0?right-cx:236-cy;
     cap[0]=QM_ArmCapacity(space[0],size,center,gap,limit,total>0?total-1:0);
@@ -363,6 +364,7 @@ static void QM_DrawScrollAxis(PlayState* play,int a,int active,QM_Bubble bubble,
         /* Use both sides' available space, but never duplicate inventory. */
         while(cap[0]+cap[1]>total-1){if(cap[0]>=cap[1])cap[0]--;else cap[1]--;}
     }
+    if(track)QuickMenu_RecordRow(QuickMenu_Session(),a,cx,cy,size,center,gap,total,wrap,target,p,speed);
     visible[0]=wrap?cap[0]:(cap[0]<target?cap[0]:target);
     visible[1]=wrap?cap[1]:(cap[1]<total-1-target?cap[1]:total-1-target);
     QuickMenu_SetVisibleCount(neg,visible[0]);QuickMenu_SetVisibleCount(pos,visible[1]);
@@ -382,7 +384,7 @@ static void QM_DrawScrollAxis(PlayState* play,int a,int active,QM_Bubble bubble,
         if(share>0.0f){
             float u=bubble.amount*share,travel=QM_ScrollDistance(rel,size,center,gap);
             float weight=1.0f-u;
-            float normal=dist<1.0f?size+(center-size)*(1.0f-dist):size;
+            float normal=QM_ScrollSize(dist,size,center);
             sz=normal+(size*0.8f-normal)*u;
             x=cx+bubble.offset*share+(a?0:travel*weight);
             y=cy-bubble.offset*share+(a?travel*weight:0);
@@ -394,7 +396,7 @@ static void QM_DrawScrollAxis(PlayState* play,int a,int active,QM_Bubble bubble,
         }
         if(dist>cap[side]+0.999f)continue;
         if(!QuickMenu_AxisEntry(a,k,&d,&n))continue;
-        sz=size+(center-size)*(dist<1.0f?1.0f-dist:0.0f);
+        sz=QM_ScrollSize(dist,size,center);
         axial=QM_ScrollDistance(rel,size,center,gap);
         if(dist<0.001f){v=QuickMenu_GetCenterAnimation();}
         else{
@@ -420,8 +422,10 @@ static void QM_DrawScrollAxis(PlayState* play,int a,int active,QM_Bubble bubble,
         if(room<3.0f && dist>0.001f)opacity*=0.5f+room/6.0f;
         fade=(int)(255.0f*opacity*(v*3.0f<1.0f?v*3.0f:1.0f));
         if(fade<=0)continue;
+        int id=100+d*64+n+(wrap && cycle%2!=0?32:0);
         QM_DrawIcon(play,QuickMenu_GetItem(d,n),QuickMenu_GetSlot(d,n),x,y,sz,
-            active && dist<0.5f?255:alpha,0,QuickMenu_IsEquipped(d,n),fade,100+d*64+n+(wrap && cycle%2!=0?32:0),QuickMenu_GetEquipFeedback(d,n));
+            active && dist<0.5f?255:alpha,0,QuickMenu_IsEquipped(d,n),fade,id,QuickMenu_GetEquipFeedback(d,n));
+        if(track && v>=1.0f)QuickMenu_RecordSlot(2*id,rel);
         if(dist>0.001f && fabsf(axial)>=edgePos[side]){
             edgePos[side]=fabsf(axial);edgeD[side]=d;edgeN[side]=n;edgeSize[side]=(int)(sz+0.5f);
         }
@@ -448,14 +452,13 @@ static void QM_DrawScrollAxis(PlayState* play,int a,int active,QM_Bubble bubble,
         QM_DrawOverflow(play,dir,0,x,y,sz,clearance,free,offset);
     }
 }
-static void QM_DrawCenterScroll(PlayState* play,int cx,int cy,int left,int right,int size,int center,int gap,int limit,int alpha,int offset){
+static void QM_DrawCenterScroll(PlayState* play,u32 now,int cx,int cy,int left,int right,int size,int center,int gap,int limit,int alpha,int offset){
     int a=QuickMenu_ActiveAxis();float margin=center*0.5f+QM_ICON_MARGIN;
     /* Main icon, not arrows, determines center safety. */
     if(cx<left+margin)cx=(int)ceilf(left+margin);if(cx>right-margin)cx=(int)floorf(right-margin);
     if(cy<4+margin)cy=(int)ceilf(4+margin);if(cy>236-margin)cy=(int)floorf(236-margin);
     {
         int entry,j;
-        u32 now=QuickMenu_NowMs();
         float blend=QuickMenu_AxisBlend(now,&entry);
         QM_Bubble bubbles[2];
         for(j=0;j<2;j++){
@@ -542,9 +545,10 @@ static void QM_DrawItems(PlayState* play,int rear,float opacity){
     int left=OTRGetRectDimensionFromLeftEdge(0)+4,right=OTRGetRectDimensionFromRightEdge(320)-4;
     int cx=QM_CFG("X",160,80,240),cy=QM_CFG("Y",120,80,160),limit=8,alpha=255;
     if(!QuickMenu_IsVisible() || play->pauseCtx.state || play->pauseCtx.debugState || R_PAUSE_MENU_MODE!=0)return;
+    if(!rear)QuickMenu_SetPoseTime(now);
     if(QuickMenu_ScrollMode()){
         func_8008A994(&play->interfaceCtx);Gfx_SetupDL_39Overlay(play->state.gfxCtx);
-        QM_DrawCenterScroll(play,cx,cy,left,right,size,center,gap,limit,alpha,offset);return;
+        QM_DrawCenterScroll(play,now,cx,cy,left,right,size,center,gap,limit,alpha,offset);return;
     }
     /* Center safety is based only on main items, never arrow settings. */
     {
@@ -919,7 +923,8 @@ static int QM_ShowChest(PlayState* play,int flag){
     if(play->sceneNum>=SCENE_DEKU_TREE_BOSS && play->sceneNum<=SCENE_SHADOW_TEMPLE_BOSS)return 0;
     return flag<0 || !Flags_GetTreasure(play,flag);
 }
-/* Temporary diagnostic: cap disk writes per menu session. */
+/* Opt-in diagnostics only. Avoid synchronous disk I/O during normal draws. */
+#if defined(QUICKMENU_MAP_TRACE)
 static void QM_MapTrace(const char* stage,int m,int f,int lang,int idx,int rear){
     static int session=-1, count=0;
     int current=QuickMenu_Session();
@@ -928,6 +933,9 @@ static void QM_MapTrace(const char* stage,int m,int f,int lang,int idx,int rear)
     FILE* fp=fopen("QuickMenu-map-debug.log","a");
     if(fp){fprintf(fp,"session=%d stage=%s map=%d floor=%d lang=%d idx=%d rear=%d\n",current,stage,m,f,lang,idx,rear);fflush(fp);fclose(fp);}
 }
+#else
+#define QM_MapTrace(...) ((void)0)
+#endif
 static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
     int m=gSaveContext.mapIndex,f=QuickMenu_MapFloor(),i,j,idx,lang=gSaveContext.language;
     int a=(int)(255.0f*(rear?1.0f:QuickMenu_MapFrontAlpha())*opacity+0.5f);
@@ -1061,6 +1069,7 @@ static void QuickMenu_Draw(PlayState* play){
     else QM_DrawDungeon(play,0,2.0f*qmLayerBlend-1.0f);
 }
 
+#undef QM_MapTrace
 #undef QM_ARROW_SLOT
 #undef QM_ICON_MARGIN
 #undef QM_CFG

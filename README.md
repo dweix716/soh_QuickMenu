@@ -2,13 +2,15 @@
 
 [English](#english) | [简体中文](#简体中文)
 
-[![Release v1.0](https://img.shields.io/badge/release-v1.0-blue)](https://github.com/dweix716/soh_QuickMenu/releases/tag/v1.0) ![Platform](https://img.shields.io/badge/platform-Windows%20x64-blue)
+[![Source v1.1](https://img.shields.io/badge/source-v1.1-16845b)](RELEASE_V1.1.md) [![Release v1.0](https://img.shields.io/badge/release-v1.0-blue)](https://github.com/dweix716/soh_QuickMenu/releases/tag/v1.0) ![Platform](https://img.shields.io/badge/platform-Windows%20x64-blue)
 
 An in-game quick menu for Ocarina of Time on PC. Quickly select items and equipment, assign shortcuts and browse dungeon maps.
 
 《塞尔达传说：时之笛》PC 版快捷菜单 MOD，支持快速切换道具及装备、绑定快捷键和查看地牢地图。
 
-## Downloads / 下载
+**[V1.1 source / V1.1 源码](RELEASE_V1.1.md)** · [Build from main / 从 main 编译](https://github.com/dweix716/soh_QuickMenu/actions)
+
+## V1.0 Windows downloads / V1.0 Windows 下载
 
 | Edition / 版本 | Required game / 对应游戏版本 | Windows x64 |
 | --- | --- | --- |
@@ -63,6 +65,24 @@ An in-game quick menu for Ocarina of Time on PC. Quickly select items and equipm
 
 - QuickMenu settings / 功能设置 — **Enhancements → Items → QuickMenu**
 - Controller bindings / 按键设置 — **Settings → Controls → Configure Controller → QuickMenu**
+
+## What's new in V1.1 / V1.1 更新内容
+
+### English
+
+- **Center Scroll** — Items on the active axis now move together. Holding a direction uses elapsed render time to reduce uneven motion when game ticks vary in length.
+- **Center zoom** — Icons ease into and out of the center size while keeping the configured gap between neighbors.
+- **Item badges** — Button prompts, ammo counts and equipped markers move and scale with the icon. Classic Cross retains its existing badge sizes.
+- **Wraparound** — Long scrolls in either direction keep each icon’s animation history across repeated laps.
+
+### 简体中文
+
+- **连续滚动** — 横排或竖排滚动时，整排道具共用同一个进度。长按方向键或持续推动摇杆时，根据渲染帧间隔修正位置，减轻游戏逻辑帧间隔波动引起的忽快忽慢。
+- **中心缩放** — 道具进入选中位置时逐渐放大，离开后平滑缩小，相邻道具保持设定的间距。
+- **角标缩放** — 绑定按键、剩余数量和装备标记随道具同步移动和缩放。经典十字模式保留原有角标尺寸。
+- **循环滚动** — 修复连续滚动多圈后，图标可能丢失上一帧位置记录而产生跳动的问题。
+
+[Full V1.1 notes / V1.1 完整说明](RELEASE_V1.1.md)
 
 ## What's new in V1.0 / V1.0 更新内容
 
