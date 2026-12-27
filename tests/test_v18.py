@@ -27,12 +27,33 @@ int main(void){
     QM_RingInit(1,1,0);assert(QM_TargetPage()==0 && QM_NearestPage()==0);
     QM_TurnRing(1,0);assert(QM_TargetPage()==1 && QM_Turning());
     assert(QuickMenu_PagePose(0,&x,&s,&a,&z) && x==0 && s==1 && z==0);
-    assert(QuickMenu_PagePose(1,&x,&s,&a,&z) && x==-55 && a==0 && z==1);
+    assert(QuickMenu_PagePose(1,&x,&s,&a,&z) && x< -90 && x> -91 && a==0 && z==1);
     clockMs=90;QM_SampleRing(clockMs);
-    assert(QuickMenu_PagePose(1,&x,&s,&a,&z) && x<0 && x>-55 && a>0 && a<1 && s<1);
-    assert(QuickMenu_PagePose(0,&x,&s,&a,&z) && x>0 && s<1 && z==0);
+    assert(QuickMenu_PagePose(1,&x,&s,&a,&z) && x<0 && x> -91 && a>0 && a<1 && s<1);
+    assert(QuickMenu_PagePose(0,&x,&s,&a,&z) && x<0 && s<1 && z==0);
     clockMs=180;QM_SampleRing(clockMs);assert(!QM_Turning());
     QM_TurnRing(1,clockMs);assert(QM_TargetPage()==2);
+    assert(QuickMenu_PagePose(0,&x,&s,&a,&z) && x< -90 && z==0);
+    clockMs+=90;
+    assert(QuickMenu_PagePose(0,&x,&s,&a,&z) && fabsf(x)<.01f && z==0);
+    assert(QuickMenu_PagePose(1,&x,&s,&a,&z) && x<0 && z==0);
+    assert(QuickMenu_PagePose(2,&x,&s,&a,&z) && x>0 && z==1);
+    clockMs+=90;QM_SampleRing(clockMs);
+    assert(QuickMenu_PagePose(0,&x,&s,&a,&z) && x>90 && z==0);
+    assert(QuickMenu_PagePose(1,&x,&s,&a,&z) && x< -90 && z==0);
+    /* R2 again: item returns from right, map stays left. */
+    QM_TurnRing(1,clockMs);clockMs+=90;
+    assert(QuickMenu_PagePose(0,&x,&s,&a,&z) && x>0 && x<91 && z==1);
+    assert(QuickMenu_PagePose(1,&x,&s,&a,&z) && x< -90 && z==0);
+    clockMs+=90;QM_SampleRing(clockMs);
+    assert(QuickMenu_PagePose(1,&x,&s,&a,&z) && x< -90 && z==0);
+    assert(QuickMenu_PagePose(2,&x,&s,&a,&z) && x>90 && z==0);
+    /* From songs to map, the item moves smoothly through the rear. */
+    QM_TurnRing(-1,clockMs);clockMs+=180;QM_SampleRing(clockMs);
+    QM_TurnRing(-1,clockMs);clockMs+=90;
+    assert(QuickMenu_PagePose(0,&x,&s,&a,&z) && fabsf(x)<.01f && z==0);
+    clockMs+=90;QM_SampleRing(clockMs);
+    QM_TurnRing(1,clockMs);clockMs+=180;QM_SampleRing(clockMs);
     QM_ChangeRing(0,1,1,clockMs);assert(QM_TargetPage()==2 && qmRing.count==2);
     assert(QuickMenu_PagePose(0,&x,&s,&a,&z) && x==0 && s<1 && z==0);
     assert(!QuickMenu_PagePose(1,&x,&s,&a,&z));

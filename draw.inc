@@ -765,6 +765,7 @@ static void* qmDungeonItemTexs[] = {
 extern int QuickMenu_MapAvailable(void),QuickMenu_MapFocus(void),QuickMenu_MapFloor(void),QuickMenu_MapSide(void),QuickMenu_MapItem(void),QuickMenu_MapFloorVisible(int f);
 extern float QuickMenu_MapFrontAlpha(void);
 extern int QuickMenu_PagePose(int id,float* x,float* scale,float* alpha,float* z),QuickMenu_PageFront(void);
+extern float QuickMenu_PageTransition(void);
 extern PauseMapMarksData gPauseMapMarkDataTable[],gPauseMapMarkDataTableMasterQuest[];
 static Gfx* QM_MapSolid(PlayState* play,Gfx* dl,float x,float y,float w,float h,int r,int g,int b,int alpha){
     int i;Vtx* v=Graph_Alloc(play->state.gfxCtx,4*sizeof(Vtx));

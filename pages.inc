@@ -7,10 +7,12 @@ static void QM_DrawFaces(PlayState* play,int rear){
     int front=QuickMenu_PageFront();
     for(int id=0;id<3;id++){
         float x,scale,a,z;
-        if((id==front)==rear)continue;
-        if(!QuickMenu_PagePose(id,&x,&scale,&a,&z) || a<=0)continue;
+        if(!rear && id!=front)continue;
+        if(!QuickMenu_PagePose(id,&x,&scale,&a,&z))continue;
+        if(rear && id==front)a=.66f*(1.0f-QuickMenu_PageTransition());
+        if(a<=0)continue;
         qmPageX=x;qmPageScale=scale;
-        FrameInterpolation_RecordOpenChild("QuickMenuPage",id);
+        FrameInterpolation_RecordOpenChild(rear?"QuickMenuRearPage":"QuickMenuPage",id);
         if(id==0)QM_DrawItems(play,rear,a);
         else if(id==1)QM_DrawDungeon(play,rear,a);
         else QM_DrawScore(play,rear,a);
@@ -130,15 +132,22 @@ static Gfx* QM_Counters(Gfx* dl,int x,int y,int a){
             gDPLoadTextureBlock(dl++,gQuestIconGoldSkulltulaTex,G_IM_FMT_RGBA,G_IM_SIZ_32b,24,24,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
             gSPWideTextureRectangle(dl++,left*4,yy*4,(left+size)*4,(yy+size)*4,G_TX_RENDERTILE,0,0,24576/size,24576/size);
         }else{
-            /* Original quest page texture already encodes the piece shape.
-             * Its four native color targets are red and orange-red. */
-            int red,green,blue,pulse;
-            QM_HeartColor(&red,&green,&blue,&pulse);
+            /* The quest page supplies its empty silhouette in the page
+             * background. The HUD builds it from the native masks. */
             gDPSetCombineLERP(dl++,PRIMITIVE,ENVIRONMENT,TEXEL0,ENVIRONMENT,TEXEL0,0,PRIMITIVE,0,PRIMITIVE,ENVIRONMENT,TEXEL0,ENVIRONMENT,TEXEL0,0,PRIMITIVE,0);
-            gDPSetPrimColor(dl++,0,0,red,green,blue,a*pulse/255);
+            gDPSetPrimColor(dl++,0,0,55,58,45,a*210/255);
             gDPSetEnvColor(dl++,0,0,0,255);
-            if(group>3)group=3;
-            dl=Gfx_TextureIA8(dl,(void*)gItemIcons[0x79+group],48,48,left,yy,size,size,49152/size,49152/size);
+            dl=Gfx_TextureIA8(dl,(void*)gItemIcons[0x7c],48,48,left,yy,size,size,49152/size,49152/size);
+            gDPPipeSync(dl++);
+            gDPLoadTextureBlock(dl++,gItemIcons[0x7a],G_IM_FMT_IA,G_IM_SIZ_8b,48,48,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
+            gSPWideTextureRectangle(dl++,left*4,yy*4,(left+size)*4,(yy+size)*4,G_TX_RENDERTILE,47*32,0,-49152/size,49152/size);
+            if(group){
+                int red,green,blue,pulse;
+                QM_HeartColor(&red,&green,&blue,&pulse);
+                gDPPipeSync(dl++);
+                gDPSetPrimColor(dl++,0,0,red,green,blue,a*pulse/255);
+                dl=Gfx_TextureIA8(dl,(void*)gItemIcons[0x79+group],48,48,left,yy,size,size,49152/size,49152/size);
+            }
         }
         dl=QM_Count(dl,left+size+3,yy,i?pieces:gSaveContext.inventory.gsTokens,a,size);
     }

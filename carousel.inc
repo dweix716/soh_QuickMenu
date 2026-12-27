@@ -26,25 +26,30 @@ static void QM_TurnRing(int delta,u32 now){
 /* Page locations are measured in HUD coordinates, centered on the viewport.
  * With two pages the only rear page sits directly behind the front. */
 static float QM_RearX(int id,int front){
-    if(qmRing.count<3)return 0.0f;
-    if(front==0)return id==1?-55.0f:55.0f;
-    if(front==1)return id==0?55.0f:-55.0f;
-    return id==0?-55.0f:55.0f;
+    const float separation=90.6667f;
+    if(qmRing.count<3 || id==front)return 0.0f;
+    if(id==1)return -separation;
+    if(id==2)return separation;
+    return front==1?-separation:separation;
+}
+float QuickMenu_PageTransition(void){
+    float t=qmRing.moving?QM_Unit((float)(u32)(QuickMenu_NowMs()-qmRing.stamp)/180):1;
+    return t*t*(3-2*t);
 }
 int QuickMenu_PagePose(int id,float* x,float* scale,float* alpha,float* z){
     int front=QM_TargetPage(),present=0;
     for(int i=0;i<qmRing.count;i++)if(qmRing.order[i]==id)present=1;
     if(!present)return 0;
-    float t=qmRing.moving?QM_Unit((float)(u32)(QuickMenu_NowMs()-qmRing.stamp)/180):1;
-    float e=t*t*(3-2*t);
-    float rearX=QM_RearX(id,front);
+    float e=QuickMenu_PageTransition();
+    float end=QM_RearX(id,front);
+    float start=qmRing.moving?QM_RearX(id,qmRing.previous):end;
+    *x=start+(end-start)*e;
     if(id==front){
-        float start=qmRing.moving?QM_RearX(id,qmRing.previous):0;
-        *x=start*(1-e);*scale=.58f+.42f*e;*alpha=e;*z=1;
+        *scale=.58f+.42f*e;*alpha=e;*z=1;
     }else{
-        *x=rearX;*scale=.58f;*alpha=.66f;*z=0;
+        *scale=.58f;*alpha=.66f;*z=0;
         if(qmRing.moving && id==qmRing.previous){
-            *x=rearX*e;*scale=1-.42f*e;*alpha=.66f+.34f*(1-e);
+            *scale=1-.42f*e;*alpha=.66f+.34f*(1-e);
         }
     }
     return 1;
