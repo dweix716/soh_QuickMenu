@@ -1,0 +1,32 @@
+name: Update v1.1 notes
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/edit-v11-notes.yml']
+permissions:
+  contents: write
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          endpoint="repos/$GITHUB_REPOSITORY/releases/499051055"
+          gh api "$endpoint" > current.json
+          python3 - <<'PY'
+          import json, pathlib
+          release=json.load(open('current.json'))
+          assert release['tag_name']=='v1.1'
+          body=release['body']
+          lines=body.splitlines(keepends=True)
+          assert sum('QUICKMENU_MAP_TRACE' in line for line in lines)==2
+          new=''.join(line for line in lines if 'QUICKMENU_MAP_TRACE' not in line)
+          assert new.replace('\r','').strip()==pathlib.Path('RELEASE_V1.1.md').read_text().strip()
+          pathlib.Path('edit.json').write_text(json.dumps(dict(body=new)))
+          PY
+          gh api --method PATCH "$endpoint" --input edit.json --jq .html_url

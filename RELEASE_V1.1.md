@@ -10,7 +10,6 @@ This update targets **Center Scroll** in both the English and Chinese editions. 
 - **Center zoom** — Icons ease into and out of their largest or smallest size at the center. Adjacent icons keep the configured gap throughout the transition.
 - **Item badges** — C-button and D-pad bindings, ammo counts and equipped markers share the icon’s position and scale. Classic Cross retains its existing badge sizes.
 - **Wraparound** — After several laps, resetting the internal position counter preserves each item’s animation history in both directions.
-- **Map diagnostics** — Normal play no longer writes the map trace to disk. Define `QUICKMENU_MAP_TRACE` when compiling to enable diagnostic logging.
 
 **Installation** — Choose the ZIP matching your base game, [EN 9.3.2](https://github.com/HarbourMasters/Shipwright/releases/tag/9.3.2) or [CN 9.2.3-cn-rc2](https://github.com/wonderfulnx/Shipwright-CN/releases/tag/9.2.3-cn-rc2). Back up saves and settings. Extract the ZIP beside the original `soh.exe` and run the QuickMenu executable. Keep the matching `soh.o2r`. Game resources are not included.
 
@@ -22,6 +21,5 @@ This update targets **Center Scroll** in both the English and Chinese editions. 
 - **中心缩放** — 图标接近中心和离开中心时，缩放速度平缓变化。整个过程中，相邻道具保持设定的间距。
 - **角标缩放** — C 键与十字键绑定图标、剩余数量和装备标记与道具共用同一套位置和缩放计算，减少角标在缩放时的错位和跳动。经典十字模式保留原有角标尺寸。
 - **循环滚动** — 修复长按滚动多圈后，内部位置计数归位时可能丢失图标上一帧位置记录的问题，正反两个方向均已处理。
-- **地牢地图日志** — 默认关闭地图绘制过程中的调试日志写入。需要排查问题时可在编译时定义 `QUICKMENU_MAP_TRACE`。
 
 **安装方式** — 请按游戏版本下载对应的 Windows x64 压缩包。英文版适配 9.3.2，中文版适配 9.2.3-cn-rc2。备份存档和设置后，解压至原版 `soh.exe` 所在目录，保留对应版本的 `soh.o2r`，运行 QuickMenu 可执行文件。压缩包不含游戏资源。
