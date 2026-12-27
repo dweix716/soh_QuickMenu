@@ -1,8 +1,6 @@
 /* QuickMenu V1.8: direction 0 up, 1 right, 2 down, 3 left. */
 extern void QuickMenu_ClearNativeMapTextures(void);
 static int qmMapFocus,qmMapFloor,qmMapSide,qmMapItem,qmPreviousMap,qmMapAvailable,qmSession;
-static int qmSaving,qmYes;
-static u32 qmSavedAt;
 static int qmAudioOwned;
 /* Per logical frame, exactly the same decision that suppresses Play_Update. */
 static int qmGameplayPaused;
@@ -527,37 +525,7 @@ int QuickMenu_MapFloorVisible(int f){
 /* @CAROUSEL@ */
 int QuickMenu_MapInFront(void){return QM_NearestPage()==1;}
 int QuickMenu_PageFront(void){return QM_TargetPage();}
-int QuickMenu_SaveState(void){return qmSaving;}
-int QuickMenu_SaveYes(void){return qmYes;}
-int QuickMenu_SaveEnabled(void){
-    return gSaveContext.fileNum!=0xff && CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.Save"),1);
-}
-int QuickMenu_PageReady(void){return qmOpen && qmReady && !QM_Turning() && !qmSaving;}
-static int QM_SaveTick(PlayState* play,Input* in,int cancel){
-    if(!qmSaving)return 0;
-    if(cancel || (in->press.button & (BTN_B|BTN_START)) || !QuickMenu_SaveEnabled()){
-        qmSaving=0;QM_Sound(NA_SE_SY_CANCEL);return 1;
-    }
-    if(qmSaving==2){
-        if((u32)(QuickMenu_NowMs()-qmSavedAt)>=1200 || (in->press.button&BTN_A))qmSaving=0;
-        return 1;
-    }
-    int old=qmYes;
-    if(in->cur.stick_x<-35 || (in->press.button&BTN_DLEFT))qmYes=1;
-    else if(in->cur.stick_x>35 || (in->press.button&BTN_DRIGHT))qmYes=0;
-    if(old!=qmYes)QM_Sound(NA_SE_SY_CURSOR);
-    if(in->press.button&BTN_A){
-        qmSaving=0;
-        if(!qmYes)QM_Sound(NA_SE_SY_CANCEL);
-        if(qmYes){
-            Play_PerformSave(play);
-            QM_Sound(NA_SE_SY_PIECE_OF_HEART);
-            qmSavedAt=QuickMenu_NowMs();
-            if(!CVarGetInteger(CVAR_ENHANCEMENT("SkipSaveConfirmation"),0))qmSaving=2;
-        }
-    }
-    return 1;
-}
+int QuickMenu_PageReady(void){return qmOpen && qmReady && !QM_Turning();}
 static void QM_MapMove(int d){
     int oldF=qmMapFloor,oldS=qmMapSide,oldI=qmMapItem,i,delta=d==0?-1:1;
     if(d==1)qmMapSide=1;else if(d==3)qmMapSide=0;
@@ -702,14 +670,13 @@ static int QM_Tick(PlayState* play) {
        play->gameOverCtx.state!=GAMEOVER_INACTIVE || (p->stateFlags2 & PLAYER_STATE2_OCARINA_PLAYING) ||
        (p->stateFlags1 & (PLAYER_STATE1_DEAD|PLAYER_STATE1_GETTING_ITEM|PLAYER_STATE1_START_CHANGING_HELD_ITEM))) {
         if(play->pauseCtx.state)qmAudioOwned=0;
-        QM_StopSong();qmScore=qmWaitNeutral=0;QM_InvalidateBlur();QM_ClearAnimation();qmMapFocus=0;qmSaving=0;
+        QM_StopSong();qmScore=qmWaitNeutral=0;QM_InvalidateBlur();QM_ClearAnimation();qmMapFocus=0;
         return 0;
     }
     QM_Animate();
     /* Sample shortcut edges above the lock so held keys cannot fire later. */
     QM_SampleRing(QuickMenu_NowMs());
     if(QM_SongTick())return 1;
-    if(QM_SaveTick(play,in,edge))return 1;
     if(qmOpen && !edge){
         if(mapEdge && qmMapAvailable){QM_DirectPage(1);return 1;}
         if(selectEdge && qmMusicEnabled){QM_DirectPage(2);return 1;}
@@ -725,15 +692,14 @@ static int QM_Tick(PlayState* play) {
             qmWrapMode=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.WrapItems"),0)!=0;
             if(qmScrollMode)QM_AxisInit();
         }
-        QM_RingInit(qmMapAvailable,qmMusicEnabled,0);qmSaving=0;
+        QM_RingInit(qmMapAvailable,qmMusicEnabled,0);
         QM_Transition(1);qmScore=qmWaitNeutral=qmMapFocus=0;qmStick=-1;qmRepeatDue=0;qmRepeatInterval=0;return 1;
     }
     if(!qmOpen)return qmVisible;
     if(!qmReady || QM_Turning()){qmStick=-1;qmRepeatDue=0;qmRepeatInterval=0;return 1;}
     if(in->press.button & BTN_B){
         if(qmScrollMode)QM_AxisRelease(QuickMenu_NowMs(),QM_RepeatMs());
-        if(QuickMenu_SaveEnabled()){qmSaving=1;qmYes=1;qmWaitNeutral=1;qmStick=-1;QM_Sound(NA_SE_SY_DECIDE);}
-        else QM_Transition(0);
+        QM_Transition(0);
         return 1;
     }
     x=in->cur.stick_x;y=in->cur.stick_y;
@@ -784,7 +750,7 @@ int QuickMenu_CanConfirm(void){
 }
 void QuickMenu_Reset(void){
     QM_StopSong();qmSong=qmPrevSelect=qmScore=qmWaitNeutral=0;
-    qmRing.count=0;qmGameplayPaused=0;QM_ClearFeedback();QM_ClearAnimation();qmMapAvailable=qmMapFocus=0;qmSaving=0;qmSession++;qmPreviousR3=qmPreviousMap=0;}
+    qmRing.count=0;qmGameplayPaused=0;QM_ClearFeedback();QM_ClearAnimation();qmMapAvailable=qmMapFocus=0;qmSession++;qmPreviousR3=qmPreviousMap=0;}
 
 /* V0.8.5.2: one native world snapshot, one world-only blur, two independent
  * rear composites. Never use a copy until the renderer confirms completion.

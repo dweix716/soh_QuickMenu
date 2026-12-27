@@ -12,7 +12,6 @@ STUB = r"""
 #include <stdint.h>
 typedef unsigned char u8;
 typedef uint32_t u32;
-int QuickMenu_SaveState(void){return 0;}
 static int music;
 int QuickMenu_MusicFront(void){return music;}
 int QuickMenu_PlayReady(void){return 0;}
@@ -25,8 +24,6 @@ static int open, visible, map, available, item=1, session, noUI, wreg=8;
 static float blend;
 int QuickMenu_IsOpen(void){return open;}
 int QuickMenu_IsVisible(void){return visible;}
-static int canSave;
-int QuickMenu_SaveEnabled(void){return canSave;}
 int QuickMenu_MapInFront(void){return map;}
 int QuickMenu_PageReady(void){return map;}
 int QuickMenu_MapFocus(void){return map;}
@@ -59,7 +56,6 @@ int main(void) {
     session++; open=visible=1; QM_HudPrepare(&play,1);
     assert(qmHud.phase==1 && qmHud.angle==0);
     assert(QM_HudBTexture(&native)==&names[3]);
-    canSave=1;assert(QM_HudBTexture(&native)==&names[4]);canSave=0;
     for(int i=0;i<3;i++){
         QM_HudPrepare(&play,1);
         assert(qmHud.shown==QM_HUD_GAME);

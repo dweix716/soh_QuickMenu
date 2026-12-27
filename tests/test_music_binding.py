@@ -18,8 +18,8 @@ class MusicBindingTest(unittest.TestCase):
 
     def test_editor_and_mask(self):
         self.assertIn('BTN_QUICKMENU_MUSIC ((CONTROLLERBUTTONS_T)0x04000000)', SOURCE)
-        self.assertIn('DrawButtonLine("Toggle Music", portIndex, BTN_QUICKMENU_MUSIC)', SOURCE)
-        self.assertIn('addButtonName(BTN_QUICKMENU_MUSIC, "Toggle Music")', SOURCE)
+        self.assertIn('DrawButtonLine("Toggle Sheet Music", portIndex, BTN_QUICKMENU_MUSIC)', SOURCE)
+        self.assertIn('addButtonName(BTN_QUICKMENU_MUSIC, "Toggle Sheet Music")', SOURCE)
 
 if __name__ == '__main__':
     unittest.main()

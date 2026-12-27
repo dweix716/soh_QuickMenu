@@ -80,32 +80,19 @@ int main(void){
     assert(r==255 && g==0 && b==0 && a==255);
 }
 """)
-    def test_save(self):
-        check(COMMON.replace('static float QM_Unit','float QM_Unit')+r"""
-typedef int PlayState;
-typedef struct {struct {int button,stick_x;} cur,press;} Input;
-enum {BTN_B=1,BTN_START=2,BTN_A=4,BTN_DLEFT=8,BTN_DRIGHT=16,NA_SE_SY_CURSOR,NA_SE_SY_CANCEL,NA_SE_SY_PIECE_OF_HEART};
-static int qmSaving,qmYes,writes,enabled=1,lastSound;
-static u32 qmSavedAt,clockMs;
-u32 QuickMenu_NowMs(void){return clockMs;}
-int QuickMenu_SaveEnabled(void){return enabled;}
-void QM_Sound(int n){lastSound=n;}
-void Play_PerformSave(PlayState* p){writes++;}
-#define CVarGetInteger(k,v) (v)
-"""+MENU[MENU.index('static int QM_SaveTick'):MENU.index('static void QM_MapMove')]+r"""
-int main(void){
-    Input in={0};PlayState play=0;
-    qmSaving=qmYes=1;in.press.button=BTN_B|BTN_A;
-    assert(QM_SaveTick(&play,&in,0) && !qmSaving && !writes);
-    qmSaving=1;qmYes=0;in.press.button=BTN_A;in.cur.stick_x=52;
-    assert(QM_SaveTick(&play,&in,0) && !writes && !qmSaving && lastSound==NA_SE_SY_CANCEL);
-    qmSaving=1;in.cur.stick_x=-52;
-    assert(QM_SaveTick(&play,&in,0) && writes==1 && qmSaving==2);
-    in.press.button=0;clockMs=1300;assert(QM_SaveTick(&play,&in,0) && !qmSaving);
-    qmSaving=1;enabled=0;in.press.button=BTN_A;
-    assert(QM_SaveTick(&play,&in,0) && !qmSaving && writes==1);
-}
-""")
+    def test_no_quickmenu_save_path(self):
+        patch = (ROOT / 'apply.py').read_text()
+        hud = (ROOT / 'hud.inc').read_text()
+        pages = (ROOT / 'pages.inc').read_text()
+        for text in (MENU, patch, hud, pages):
+            for removed in ('QuickMenu_SaveState', 'QuickMenu_SaveEnabled', 'QM_SaveTick',
+                            'QuickMenu_PromptTexture', 'Play_PerformSave', 'QuickMenu.Save'):
+                self.assertNotIn(removed, text)
+        tick = MENU.split('static int QM_Tick(')[1]
+        branch = tick.split('if(in->press.button & BTN_B)', 1)[1].split('x=in->cur.stick_x', 1)[0]
+        self.assertIn('QM_Transition(0)', branch)
+        self.assertIn('DO_ACTION_RETURN', hud)
+
     def test_mapping(self):
         patch=(ROOT/'apply.py').read_text()
         for action,mask in [('TOGGLE','01000000'),('MAP','02000000'),('MUSIC','04000000')]:
