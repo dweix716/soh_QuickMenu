@@ -526,6 +526,7 @@ int QuickMenu_MapFloorVisible(int f){
 }
 /* @CAROUSEL@ */
 int QuickMenu_MapInFront(void){return QM_NearestPage()==1;}
+int QuickMenu_PageFront(void){return QM_TargetPage();}
 int QuickMenu_SaveState(void){return qmSaving;}
 int QuickMenu_SaveYes(void){return qmYes;}
 int QuickMenu_SaveEnabled(void){
@@ -864,7 +865,7 @@ static int QM_BuildBlurKey(QM_BlurKey* k,int role,PlayState* play){
         k->x=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.X"),160);
         k->y=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.Y"),120);
         k->count=8;
-        k->arrow=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.ArrowOffset"),2);
+        k->arrow=2;
         k->ammo=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.AmmoSize"),6);
         k->key=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.KeySize"),12);
         k->repeat=QM_RepeatMs();k->scroll=qmScrollMode;k->wrap=qmWrapMode;
@@ -979,6 +980,6 @@ static void QM_Background(PlayState* play,int role){
 static void QM_BlurScene(PlayState* play){
     QM_Animate();
     if(!qmVisible || play->pauseCtx.state || play->pauseCtx.debugState || R_PAUSE_MENU_MODE!=0){QM_InvalidateBlur();return;}
-    QM_Background(play,0);
+    QM_Background(play,QM_TargetPage()==0?1:2);
 }
 

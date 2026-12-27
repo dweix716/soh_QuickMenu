@@ -544,7 +544,7 @@ static void QM_DrawItems(PlayState* play,int rear,float opacity){
     qmItemsRear=rear;qmItemsOpacity=opacity;
     int d,j,n,start,cap,space,selected=QuickMenu_GetIndex(),dir=QuickMenu_GetDir();
     int size=QM_CFG("IconSize",24,16,36),center=QM_CFG("CenterSize",32,20,48),gap=QM_CFG("Gap",8,4,20),step=size+gap;
-    int offset=QM_CFG("ArrowOffset",2,0,8);
+    int offset=2;
     u32 now=QuickMenu_NowMs();float dt,interval=(float)QuickMenu_RepeatMs(),cursorX,cursorY,cursorSize;
     int left=OTRGetRectDimensionFromLeftEdge(0)+4,right=OTRGetRectDimensionFromRightEdge(320)-4;
     int cx=QM_CFG("X",160,80,240),cy=QM_CFG("Y",120,80,160),limit=8,alpha=255;
@@ -764,7 +764,7 @@ static void* qmDungeonItemTexs[] = {
     };
 extern int QuickMenu_MapAvailable(void),QuickMenu_MapFocus(void),QuickMenu_MapFloor(void),QuickMenu_MapSide(void),QuickMenu_MapItem(void),QuickMenu_MapFloorVisible(int f);
 extern float QuickMenu_MapFrontAlpha(void);
-extern int QuickMenu_PagePose(int id,float* x,float* scale,float* alpha,float* z);
+extern int QuickMenu_PagePose(int id,float* x,float* scale,float* alpha,float* z),QuickMenu_PageFront(void);
 extern PauseMapMarksData gPauseMapMarkDataTable[],gPauseMapMarkDataTableMasterQuest[];
 static Gfx* QM_MapSolid(PlayState* play,Gfx* dl,float x,float y,float w,float h,int r,int g,int b,int alpha){
     int i;Vtx* v=Graph_Alloc(play->state.gfxCtx,4*sizeof(Vtx));

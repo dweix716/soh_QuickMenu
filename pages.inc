@@ -4,17 +4,18 @@ extern int QuickMenu_SaveState(void),QuickMenu_SaveYes(void);
 extern void* QuickMenu_PromptTexture(int which);
 
 static void QM_DrawFaces(PlayState* play,int rear){
-    float x,scale,a,z;
-    int id;
-    if(rear)return;
-    for(id=0;id<3;id++)if(QuickMenu_PagePose(id,&x,&scale,&a,&z))break;
-    if(id==3 || a<=0)return;
-    qmPageX=0;qmPageScale=scale;
-    FrameInterpolation_RecordOpenChild("QuickMenuPage",id);
-    if(id==0)QM_DrawItems(play,0,a);
-    else if(id==1)QM_DrawDungeon(play,0,a);
-    else QM_DrawScore(play,0,a);
-    FrameInterpolation_RecordCloseChild();
+    int front=QuickMenu_PageFront();
+    for(int id=0;id<3;id++){
+        float x,scale,a,z;
+        if((id==front)==rear)continue;
+        if(!QuickMenu_PagePose(id,&x,&scale,&a,&z) || a<=0)continue;
+        qmPageX=x;qmPageScale=scale;
+        FrameInterpolation_RecordOpenChild("QuickMenuPage",id);
+        if(id==0)QM_DrawItems(play,rear,a);
+        else if(id==1)QM_DrawDungeon(play,rear,a);
+        else QM_DrawScore(play,rear,a);
+        FrameInterpolation_RecordCloseChild();
+    }
     qmPageX=0;qmPageScale=1;
 }
 void QuickMenu_DrawRearSnapshot(PlayState* play,int role){
@@ -85,6 +86,32 @@ static Gfx* QM_Count(Gfx* dl,int x,int y,int value,int a,int height){
     }
     return dl;
 }
+/* The original quest page advances these four target colors over ZREG(24..27)
+ * logical frames, with a 20-frame first step. Wall-clock sampling makes the
+ * same 30 Hz animation independent of the display refresh rate. */
+static void QM_HeartColor(int* red,int* green,int* blue,int* opacity){
+    static const int target[4][4]={{255,0,0,255},{255,70,0,150},{255,70,0,150},{255,0,0,255}};
+    static int color[4],stage,remaining=20,started;
+    static u32 last;
+    u32 now=QuickMenu_NowMs();
+    if(!started){last=now;started=1;}
+    u32 steps=(now-last)/33u;if(steps>120u)steps=120u;
+    if(steps)last=now-((now-last)%33u);
+    for(u32 frame=0;frame<steps;frame++){
+        for(int j=0;j<4;j++){
+            int delta=target[stage][j]-color[j];
+            int step=(delta<0?-delta:delta)/remaining;
+            color[j]+=delta<0?-step:step;
+        }
+        if(--remaining==0){
+            for(int j=0;j<4;j++)color[j]=target[stage][j];
+            remaining=ZREG(24+stage);
+            if(remaining<1)remaining=20;
+            stage=(stage+1)%4;
+        }
+    }
+    *red=color[0];*green=color[1];*blue=color[2];*opacity=color[3];
+}
 static Gfx* QM_Counters(Gfx* dl,int x,int y,int a){
     if(!a || x< -4000 || !CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.Counters"),1))return dl;
     int percent=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.CounterSize"),65);
@@ -97,22 +124,21 @@ static Gfx* QM_Counters(Gfx* dl,int x,int y,int a){
     for(int i=0;i<2;i++){
         int yy=top+i*(size+2);
         gDPPipeSync(dl++);
-        gDPSetCombineMode(dl++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);
-        if(i){int v=100+(int)(45*sinf(QuickMenu_NowMs()*0.004f));gDPSetPrimColor(dl++,0,0,v,v,v,a);}
-        else gDPSetPrimColor(dl++,0,0,255,255,255,a);
-        gDPLoadTextureBlock(dl++,(i?gQuestIconHeartPieceTex:gQuestIconGoldSkulltulaTex),G_IM_FMT_RGBA,G_IM_SIZ_32b,24,24,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
-        gSPWideTextureRectangle(dl++,left*4,yy*4,(left+size)*4,(yy+size)*4,G_TX_RENDERTILE,0,0,24576/size,24576/size);
-        if(i && group){
-            static const int qx[]={0,0,1},qy[]={0,1,1};
-            int pulse=230+(int)(25*sinf(QuickMenu_NowMs()*0.004f)),half=size/2;
-            gDPPipeSync(dl++);
+        if(!i){
             gDPSetCombineMode(dl++,G_CC_MODULATERGBA_PRIM,G_CC_MODULATERGBA_PRIM);
-            gDPSetPrimColor(dl++,0,0,255,pulse,pulse,a);
-            gDPLoadTextureBlock(dl++,gQuestIconHeartPieceTex,G_IM_FMT_RGBA,G_IM_SIZ_32b,24,24,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
-            for(int q=0;q<group;q++){
-                int xx=left+qx[q]*half,yyy=yy+qy[q]*half;
-                gSPWideTextureRectangle(dl++,xx*4,yyy*4,(xx+half)*4,(yyy+half)*4,G_TX_RENDERTILE,qx[q]*12*32,qy[q]*12*32,24576/size,24576/size);
-            }
+            gDPSetPrimColor(dl++,0,0,255,255,255,a);
+            gDPLoadTextureBlock(dl++,gQuestIconGoldSkulltulaTex,G_IM_FMT_RGBA,G_IM_SIZ_32b,24,24,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
+            gSPWideTextureRectangle(dl++,left*4,yy*4,(left+size)*4,(yy+size)*4,G_TX_RENDERTILE,0,0,24576/size,24576/size);
+        }else{
+            /* Original quest page texture already encodes the piece shape.
+             * Its four native color targets are red and orange-red. */
+            int red,green,blue,pulse;
+            QM_HeartColor(&red,&green,&blue,&pulse);
+            gDPSetCombineLERP(dl++,PRIMITIVE,ENVIRONMENT,TEXEL0,ENVIRONMENT,TEXEL0,0,PRIMITIVE,0,PRIMITIVE,ENVIRONMENT,TEXEL0,ENVIRONMENT,TEXEL0,0,PRIMITIVE,0);
+            gDPSetPrimColor(dl++,0,0,red,green,blue,a*pulse/255);
+            gDPSetEnvColor(dl++,0,0,0,255);
+            if(group>3)group=3;
+            dl=Gfx_TextureIA8(dl,(void*)gItemIcons[0x79+group],48,48,left,yy,size,size,49152/size,49152/size);
         }
         dl=QM_Count(dl,left+size+3,yy,i?pieces:gSaveContext.inventory.gsTokens,a,size);
     }

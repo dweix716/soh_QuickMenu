@@ -26,15 +26,37 @@ int main(void){
     float x,s,a,z;
     QM_RingInit(1,1,0);assert(QM_TargetPage()==0 && QM_NearestPage()==0);
     QM_TurnRing(1,0);assert(QM_TargetPage()==1 && QM_Turning());
-    assert(!QuickMenu_PagePose(0,&x,&s,&a,&z));
-    assert(QuickMenu_PagePose(1,&x,&s,&a,&z) && x==0 && a==0);
+    assert(QuickMenu_PagePose(0,&x,&s,&a,&z) && x==0 && s==1 && z==0);
+    assert(QuickMenu_PagePose(1,&x,&s,&a,&z) && x==-55 && a==0 && z==1);
     clockMs=90;QM_SampleRing(clockMs);
-    assert(QuickMenu_PagePose(1,&x,&s,&a,&z) && a>0 && a<1 && s<1);
+    assert(QuickMenu_PagePose(1,&x,&s,&a,&z) && x<0 && x>-55 && a>0 && a<1 && s<1);
+    assert(QuickMenu_PagePose(0,&x,&s,&a,&z) && x>0 && s<1 && z==0);
     clockMs=180;QM_SampleRing(clockMs);assert(!QM_Turning());
     QM_TurnRing(1,clockMs);assert(QM_TargetPage()==2);
     QM_ChangeRing(0,1,1,clockMs);assert(QM_TargetPage()==2 && qmRing.count==2);
+    assert(QuickMenu_PagePose(0,&x,&s,&a,&z) && x==0 && s<1 && z==0);
+    assert(!QuickMenu_PagePose(1,&x,&s,&a,&z));
     QM_ChangeRing(0,0,1,clockMs);assert(QM_TargetPage()==0 && QM_NearestPage()==0);
     QM_TurnRing(1,clockMs);assert(QM_TargetPage()==0 && QM_NearestPage()==0);
+}
+""")
+    def test_original_heart_color_cycle(self):
+        pages=(ROOT/'pages.inc').read_text()
+        heart=pages[pages.index('static void QM_HeartColor'):pages.index('static Gfx* QM_Counters')]
+        check(COMMON.replace('static float QM_Unit','float QM_Unit')+r"""
+static u32 clockMs;
+u32 QuickMenu_NowMs(void){return clockMs;}
+#define ZREG(i) 20
+"""+heart+r"""
+int main(void){
+    int r,g,b,a;
+    QM_HeartColor(&r,&g,&b,&a);
+    clockMs=660;QM_HeartColor(&r,&g,&b,&a);
+    assert(r==255 && g==0 && b==0 && a==255);
+    clockMs=1320;QM_HeartColor(&r,&g,&b,&a);
+    assert(r==255 && g==70 && b==0 && a==150);
+    clockMs=2640;QM_HeartColor(&r,&g,&b,&a);
+    assert(r==255 && g==0 && b==0 && a==255);
 }
 """)
     def test_save(self):
