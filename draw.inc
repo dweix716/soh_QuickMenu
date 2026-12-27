@@ -948,6 +948,73 @@ extern int QuickMenu_Learned(int i),QuickMenu_SongKeys(int* keys);
 extern void* QuickMenu_SongTitle(int song);
 extern int QuickMenu_SongPlaying(void);
 extern float QuickMenu_KeyScale(int i);
+/* 1600x900 reference layout, in the same 240-high HUD space as the item page.
+ * The staff artwork is inset to 90% within that layout. The page itself
+ * scales once more as a unit, including the title, cursor and playback row. */
+static float QM_StaffX(float x){return (x-640.0f)*0.24f;}
+static float QM_StaffY(float y){return y*0.24f-51.2f;}
+static float QM_NoteX(int i){return (i%6-2.5f)*38.64f;}
+static float QM_NoteY(int i){return QM_StaffY(94+152*(i/6))-7.47f;}
+
+/* Pairs of cubic edges from the preview clef. Each strip fits in one
+ * vertex load and needs no external texture or game asset registration. */
+static Gfx* QM_DrawClef(PlayState* play,Gfx* dl,int alpha){
+    static const short edge[][2][8]={
+        {{38,85,46,26,133,-18,130,47}, {57,83,65,62,100,25,109,45}},
+        {{130,47,127,110,42,185,45,228}, {109,45,120,78,25,172,24,224}},
+        {{45,228,47,265,93,253,92,227}, {24,224,22,287,96,275,107,226}},
+        {{92,227,89,237,67,235,75,214}, {107,226,113,198,85,191,75,214}},
+        {{56,308,131,258,156,150,103,159}, {56,308,83,288,116,251,121,202}},
+        {{103,159,80,163,59,193,64,219}, {121,202,125,153,72,175,64,219}},
+    };
+    enum { STEPS=11, STRIDE=2*(STEPS+1) };
+    Vtx* v=Graph_Alloc(play->state.gfxCtx,ARRAY_COUNT(edge)*STRIDE*sizeof(Vtx));
+    for(int strip=0;strip<ARRAY_COUNT(edge);strip++,v+=STRIDE){
+        for(int n=0;n<=STEPS;n++){
+            float t=(float)n/STEPS,u=1-t;
+            for(int side=0;side<2;side++){
+                const short* p=edge[strip][side];
+                float x=u*u*u*p[0]+3*u*u*t*p[2]+3*u*t*t*p[4]+t*t*t*p[6];
+                float y=u*u*u*p[1]+3*u*u*t*p[3]+3*u*t*t*p[5]+t*t*t*p[7];
+                QM_Vertex(v+2*n+side,QM_StaffX(x-10),QM_StaffY(y*1.045f),0,0,255,223,150,alpha);
+            }
+        }
+        gSPVertex(dl++,v,STRIDE,0);
+        for(int k=0;k<2*STEPS;k+=2)gSP1Quadrangle(dl++,k,k+1,k+3,k+2,0);
+    }
+    return dl;
+}
+static Gfx* QM_DrawStaff(PlayState* play,Gfx* dl,int pageAlpha){
+    static const int stops[][5]={
+        /* x, red, green, blue, opacity */
+        {0,255,220,136,0},{57,255,233,172,100},{145,250,220,152,94},
+        {277,233,190,121,80},{668,255,241,189,100},{1008,236,189,125,80},
+        {1115,246,210,148,91},{1210,255,232,170,100},{1260,255,220,136,0}
+    };
+    enum { COUNT=ARRAY_COUNT(stops), ROW=2*COUNT+4 };
+    int alpha=(pageAlpha*70+50)/100;
+    Vtx* v=Graph_Alloc(play->state.gfxCtx,5*ROW*sizeof(Vtx));
+    dl=QM_ShapeMode(dl);
+    for(int row=0;row<5;row++,v+=ROW){
+        float y=QM_StaffY(18+76*row);
+        for(int j=0;j<COUNT;j++){
+            const int* s=stops[j];
+            float half=0.588f*(s[0]<145?s[0]:s[0]>1115?1260-s[0]:145)/145;
+            for(int side=0;side<2;side++)
+                QM_Vertex(v+2*j+side,QM_StaffX(s[0]),y+(side?half:-half),0,0,
+                          s[1],s[2],s[3],alpha*s[4]/100);
+        }
+        int k=2*COUNT;
+        QM_Vertex(v+k,QM_StaffX(1218),y,0,0,255,228,161,alpha);
+        QM_Vertex(v+k+1,QM_StaffX(1228),y-1.2f,0,0,255,228,161,alpha);
+        QM_Vertex(v+k+2,QM_StaffX(1238),y,0,0,255,228,161,alpha);
+        QM_Vertex(v+k+3,QM_StaffX(1228),y+1.2f,0,0,255,228,161,alpha);
+        gSPVertex(dl++,v,ROW,0);
+        for(int j=0;j<k-2;j+=2)gSP1Quadrangle(dl++,j,j+1,j+3,j+2,0);
+        gSP1Quadrangle(dl++,k,k+1,k+2,k+3,0);
+    }
+    return QM_DrawClef(play,dl,alpha);
+}
 static Gfx* QM_ScoreTitle(PlayState* play,Gfx* dl,int song,int alpha){
     void* tex=QuickMenu_SongTitle(song);
     if(!tex || alpha<=0)return dl;
@@ -955,24 +1022,25 @@ static Gfx* QM_ScoreTitle(PlayState* play,Gfx* dl,int song,int alpha){
     gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
     gDPSetPrimColor(dl++,0,0,255,249,229,alpha);
     gDPLoadTextureBlock_4b(dl++,tex,G_IM_FMT_IA,128,16,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
-    return QM_Quad(play,dl,-48,-61,96,12,128,16);
+    return QM_Quad(play,dl,-60,-78,120,15,128,16);
 }
 static void QM_DrawScore(PlayState* play,int rear,float opacity){
     static const void* icons[]={gOcarinaBtnIconATex,gOcarinaBtnIconCDownTex,gOcarinaBtnIconCRightTex,
                                 gOcarinaBtnIconCLeftTex,gOcarinaBtnIconCUpTex};
     static const int colors[][3]={{119,230,74},{244,76,40},{78,145,255},{255,172,32},{218,91,213},{255,230,83}};
     int i,j,a=(int)(255*(rear?1.0f:QuickMenu_MapFrontAlpha())*opacity+0.5f),keys[8],n;
-    float x,y,scale=1.0f,cx=160.0f;
+    float x,y,scale=0.90f;
     Gfx* dl;
     if(!QuickMenu_MusicEnabled() || a<=0)return;
 
     func_8008A994(&play->interfaceCtx);Gfx_SetupDL_39Overlay(play->state.gfxCtx);
     FrameInterpolation_RecordOpenChild("QuickMenuScore",rear);
-    Matrix_Push();QM_PageOrigin(cx-160,0);
+    Matrix_Push();QM_PageOrigin(0,0);
     Matrix_Scale(scale/16.0f,scale/16.0f,1,MTXMODE_APPLY);
     OPEN_DISPS(play->state.gfxCtx);dl=OVERLAY_DISP;
     gSPMatrix(dl++,MATRIX_NEWMTX(play->state.gfxCtx),G_MTX_MODELVIEW|G_MTX_LOAD);
     gDPSetAlphaCompare(dl++,G_AC_NONE);gDPSetTextureLUT(dl++,G_TT_NONE);
+    dl=QM_DrawStaff(play,dl,a);
     static int current=-1,previous=-1,session=-1;
     static u32 changed;
     int song=QuickMenu_Song();
@@ -992,7 +1060,7 @@ static void QM_DrawScore(PlayState* play,int rear,float opacity){
         if(mix<1)dl=QM_ScoreTitle(play,dl,previous,(int)(a*(1-mix)));
         dl=QM_ScoreTitle(play,dl,song,(int)(a*mix));
         OVERLAY_DISP=dl;
-        QM_DrawDiamond(play,(song%6-2.5f)*20.4f,-24+22.88f*(song/6),10,a);
+        QM_DrawDiamond(play,QM_NoteX(song),QM_NoteY(song),29,a);
         dl=OVERLAY_DISP;
     }
     for(i=0;i<12;i++){
@@ -1000,23 +1068,25 @@ static void QM_DrawScore(PlayState* play,int rear,float opacity){
         float focus=rear?0:(i==song?mix:(i==previous?1-mix:0));
         int alpha=(!rear && QuickMenu_SongPlaying() && i!=song)?a*34/100:a;
         const int* rgb=colors[i%6];
-        float size=10.8f*(1+.26f*focus);
+        float size=20.0f*(1+.26f*focus);
+        float height=size*(172.0f/135.0f);
         float light=rear?1.0f:.84f+.16f*focus;
-        x=(i%6-2.5f)*20.4f;y=-24+22.88f*(i/6);
+        /* Anchor the note head to line four or two while it grows. */
+        x=QM_NoteX(i);y=QM_NoteY(i)-1.87f*focus;
         gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
         gDPSetPrimColor(dl++,0,0,(int)((i<6?235:rgb[0])*light),(int)((i<6?235:rgb[1])*light),(int)((i<6?235:rgb[2])*light),alpha);
-        dl=QM_IA8(play,dl,(void*)gSongNoteTex,16,24,x-size/2,y-size*0.75f,size,size*1.5f);
+        dl=QM_IA8(play,dl,(void*)gSongNoteTex,16,24,x-size/2,y-height/2,size,height);
     }
     n=QuickMenu_SongKeys(keys);
     for(i=0;i<n;i++){
         j=keys[i];
         if(j<0 || j>=5)continue;
-        x=(i-(QuickMenu_SongWidth()-1)*0.5f)*15.5f;
+        x=(i-(QuickMenu_SongWidth()-1)*0.5f)*(97.0f/3.75f);
 
         gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
         gDPSetPrimColor(dl++,0,0,j?255:64,j?225:140,j?48:255,a*QuickMenu_KeyAlpha(i)/255);
-        float side=12.0f*QuickMenu_KeyScale(i);
-        dl=QM_IA8(play,dl,(void*)icons[j],16,16,x-side/2,27-side/2,side,side);
+        float side=(74.0f/3.75f)*QuickMenu_KeyScale(i);
+        dl=QM_IA8(play,dl,(void*)icons[j],16,16,x-side/2,(220.0f/3.75f)-side/2,side,side);
     }
     OVERLAY_DISP=dl;CLOSE_DISPS(play->state.gfxCtx);
     Matrix_Pop();FrameInterpolation_RecordCloseChild();Gfx_SetupDL_39Overlay(play->state.gfxCtx);

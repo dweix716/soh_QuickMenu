@@ -77,3 +77,60 @@ int main(void){
 ''')
             subprocess.run(['cc','-std=c11',str(c),'-o',str(c.with_suffix(''))],check=True)
             subprocess.run([str(c.with_suffix(''))],check=True)
+
+    def test_straight_staff_geometry(self):
+        draw=(root/'draw.inc').read_text()
+        geometry=draw[draw.index('static float QM_StaffX'):draw.index('static Gfx* QM_ScoreTitle')]
+        # Run the actual geometry builders with a small display-list recorder.
+        with tempfile.TemporaryDirectory() as d:
+            c=Path(d)/'staff.c'
+            c.write_text(r'''
+#include <assert.h>
+#include <math.h>
+#include <stddef.h>
+typedef struct {float x,y;int alpha;} Vtx;
+typedef int PlayState,Gfx;
+static Vtx pool[512];
+static size_t used;
+static int batches,count;
+static float right=-999;
+static Vtx* allocVertices(size_t bytes){
+    Vtx* v=pool+used;
+    used+=bytes/sizeof(Vtx);
+    assert(used<=512);
+    return v;
+}
+static void verify(Vtx* v,int n){
+    assert(n>0 && n<=24);
+    if(batches<5){
+        assert(fabsf(v[0].y-(-46.88f+18.24f*batches))<0.001f);
+    }else{
+        for(int i=0;i<n;i++){
+            if(v[i].x>right)right=v[i].x;
+            assert(v[i].alpha==179);
+        }
+    }
+    batches++;
+    count=n;
+}
+#define ARRAY_COUNT(x) (sizeof(x)/sizeof(*x))
+#define Graph_Alloc(c,n) allocVertices(n)
+#define QM_Vertex(v,x,y,u,t,r,g,b,a) (*(v)=(Vtx){x,y,a})
+#define QM_ShapeMode(x) (x)
+#define gSPVertex(cmd,v,n,start) do { (void)(cmd);verify(v,n); } while(0)
+#define gSP1Quadrangle(cmd,a,b,c,d,f) do { (void)(cmd);assert((a)<count && (b)<count && (c)<count && (d)<count); } while(0)
+''' + geometry + r'''
+int main(void){
+    Gfx buf[256];
+    QM_DrawStaff(NULL,buf,255);
+    assert(batches>5);
+    /* Include the cursor's antialiasing fringe. */
+    assert(QM_NoteX(0)-21.85f-right>4);
+    for(int i=0;i<12;i++){
+        float line=i<6?-28.64f:7.84f;
+        assert(fabsf(QM_NoteY(i)+7.47f-line)<.001f);
+    }
+}
+''')
+            subprocess.run(['cc','-std=c11',str(c),'-o',str(c.with_suffix(''))],check=True)
+            subprocess.run([str(c.with_suffix(''))],check=True)
