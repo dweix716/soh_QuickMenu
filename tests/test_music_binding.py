@@ -9,11 +9,12 @@ class MusicBindingTest(unittest.TestCase):
         tree = ast.parse(SOURCE)
         tuples = [node for node in ast.walk(tree) if isinstance(node, ast.Tuple)
                   and len(node.elts) == 2 and all(isinstance(x, ast.Constant) and isinstance(x.value, str) for x in node.elts)]
-        seed = next(node.elts[1].value for node in tuples if 'SDLControllerButton' in node.elts[1].value and 'QuickMenuMusicBindingInitialized' in node.elts[1].value)
-        self.assertIn('SDLControllerButton").c_str(), 4', seed)
-        self.assertIn('67108864ButtonMappingIds', seed)
-        self.assertIn('if (std::string(CVarGetString(ids, "")).empty())', seed)
-        self.assertNotIn('CVarSetInteger("gSettings.QuickMenuNativeBindingsInitialized"', seed.split("// Initialize only the new binding")[1])
+        seed = next(node.elts[1].value for node in tuples if 'QuickMenuThreeBindingsV1' in node.elts[1].value and 'SDLControllerAxis' in node.elts[1].value)
+        self.assertIn('const int masks[] = { 0x01000000, 0x02000000, 0x04000000 }', seed)
+        self.assertIn('int axis=3+i', seed)
+        self.assertIn('CVarSetInteger((base+".Bitmask").c_str(),masks[i])', seed)
+        self.assertIn('CVarSetString(oldIds.c_str(), "")', seed)
+        self.assertIn('if (!CVarGetInteger("gSettings.QuickMenuThreeBindingsV1", 0))', seed)
 
     def test_editor_and_mask(self):
         self.assertIn('BTN_QUICKMENU_MUSIC ((CONTROLLERBUTTONS_T)0x04000000)', SOURCE)

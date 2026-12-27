@@ -779,7 +779,8 @@ static Gfx* QM_MapCursor(PlayState* play,Gfx* dl,float x,float y,float w,float h
     gDPPipeSync(dl++);
     gDPSetCombineLERP(dl++,PRIMITIVE,ENVIRONMENT,TEXEL0,ENVIRONMENT,TEXEL0,0,PRIMITIVE,0,
         PRIMITIVE,ENVIRONMENT,TEXEL0,ENVIRONMENT,TEXEL0,0,PRIMITIVE,0);
-    gDPSetPrimColor(dl++,0,0,255,255,255,alpha);gDPSetEnvColor(dl++,0,0,0,255);
+    int pulse=128+(int)(127*sinf(QuickMenu_NowMs()*0.006f));
+    gDPSetPrimColor(dl++,0,0,120+pulse/2,160+pulse/3,255,alpha);gDPSetEnvColor(dl++,0,0,0,255);
     for(i=0;i<4;i++){
         gDPLoadTextureBlock_4b(dl++,tex[i],G_IM_FMT_IA,16,16,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
         dl=QM_Quad(play,dl,x+((i&1)?w-s:0),y+((i&2)?h-s:0),s,s,16,16);
@@ -959,7 +960,7 @@ static void QM_DrawScore(PlayState* play,int rear,float opacity){
     OPEN_DISPS(play->state.gfxCtx);dl=OVERLAY_DISP;
     gSPMatrix(dl++,MATRIX_NEWMTX(play->state.gfxCtx),G_MTX_MODELVIEW|G_MTX_LOAD);
     gDPSetAlphaCompare(dl++,G_AC_NONE);gDPSetTextureLUT(dl++,G_TT_NONE);
-    dl=QM_MapSolid(play,dl,-76,-45,152,90,63,63,37,a*67/100);
+    /* Transparent score page: no backing rectangle. */
     for(i=0;i<12;i++){
         int active=!rear && i==QuickMenu_Song();
         int alpha=QuickMenu_Learned(i)?a:a/6;
@@ -1009,7 +1010,7 @@ static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
     gDPSetAlphaCompare(dl++,G_AC_NONE);
     gDPSetTextureLUT(dl++,G_TT_NONE);
     /* Only the map viewport has a tint; independent opacity, no outer panel. */
-    dl=QM_MapSolid(play,dl,mapX-1,mapY-1,98,87,10,16,22,a*QM_CFG("MapOpacity",48,0,100)/100);
+    dl=QM_MapSolid(play,dl,mapX-1,mapY-1,98,87,10,16,22,a*48/100);
     gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
     gDPSetPrimColor(dl++,0,0,255,255,255,a);
     /* Title and completion emblem float just above the map viewport. */

@@ -12,6 +12,7 @@ STUB = r"""
 #include <stdint.h>
 typedef unsigned char u8;
 typedef uint32_t u32;
+int QuickMenu_SaveState(void){return 0;}
 static int music;
 int QuickMenu_MusicFront(void){return music;}
 int QuickMenu_PlayReady(void){return 0;}

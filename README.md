@@ -16,9 +16,9 @@ Select **feature/v1.8** in Run workflow for the [CN build](https://github.com/dw
 
 在对应的中文或英文编译工作流中选择 **feature/v1.8**。下方下载链接为上一版正式版。测试存储前请备份存档。
 
-- **Pages / 页面** — Items open in front. L2 cycles Items → Map → Songs → Items. R2 reverses direction. Disabled pages and unavailable dungeon maps are skipped. / 道具默认在前，左后方为地牢地图，右后方为乐谱。L2 依次切换到地图、乐谱、道具，R2 反向。只剩两页时，另一页居中虚化。
+- **Pages / 页面** — Items open first. L2 toggles the dungeon map, R2 toggles songs, each with a centered 180 ms zoom and fade. The map is available only in eligible dungeons. / 默认道具页，L2 直接切换地牢地图，R2 直接切换乐谱，各自再次按下返回道具页，使用 180 ms 居中缩放渐变。地图仍仅在符合条件的地牢出现。
 - **Songs / 乐谱** — Select a learned song to see the button sequence. Play follows the native playback staff and locks menu input until playback ends. / 选中已学曲目后横向显示按键。播放时跟随游戏音频进度逐个显示，结束后回到选曲。
-- **Save / 存储** — B opens a confirmation prompt. Only confirming Yes calls the game’s save routine. Disable this option to restore B to Return. / 绿键呼出原生文字的存储确认框，默认选中“是”，按 A 确认写入。关闭该功能后 B 恢复返回。
+- **Save / 存储** — B opens a frameless confirmation prompt. No or Return cancels back to the previous page. Only confirming Yes calls the game’s save routine. Disable this option to restore B to Return. / 绿键呼出无边框、无标题、无底部提示的保存确认界面。“否”或返回回到之前的页面，只有确认“是”才写入存档。关闭该功能后 B 恢复返回。
 - **HUD** — Skulltulas and the total number of heart pieces use fixed positions beside rupees. The heart shows progress toward the next group of four. / 卢比右侧固定显示黄金骷髅和心之碎片累计数，心形图标显示当前组进度。可在设置关闭。
 
 ## V1.1 Windows downloads / V1.1 Windows 下载
@@ -70,9 +70,8 @@ Select **feature/v1.8** in Run workflow for the [CN build](https://github.com/dw
 | Default / 默认按键 | Action / 功能 |
 | --- | --- |
 | R3 | Open or close QuickMenu / 打开或关闭快捷菜单 |
-| L2 / R2 | Rotate left / right · 左右循环切页 |
-| L3 | Toggle dungeon map / 切换地牢地图 |
-| Select / Back | Toggle songs / 切换乐谱 |
+| L2 | Toggle dungeon map / 切换地牢地图 |
+| R2 | Toggle songs / 切换乐谱 |
 | Stick / 摇杆 | Navigate / 选择道具、楼层、曲目或存储选项 |
 | B | Save prompt or cancel / 存储菜单或取消 |
 | A | Confirm, return from map or play / 确认、地图返回或播放 |

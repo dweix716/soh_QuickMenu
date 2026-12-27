@@ -5,6 +5,7 @@ extern int QuickMenu_CanConfirm(void), QuickMenu_Session(void);
 extern u32 QuickMenu_NowMs(void);
 
 extern int QuickMenu_MusicFront(void),QuickMenu_PlayReady(void);
+extern int QuickMenu_SaveState(void);
 extern int QuickMenu_SaveEnabled(void),QuickMenu_PageReady(void),QuickMenu_MapInFront(void);
 enum { QM_HUD_GAME, QM_HUD_DECIDE };
 typedef struct {
@@ -64,6 +65,11 @@ static void QM_HudPrepare(PlayState* play, int fullUi) {
             return;
     }
     qmHud.showReturn = open;
+    if (open && QuickMenu_SaveState()) {
+        qmHud.shown=qmHud.target=QM_HUD_DECIDE;
+        qmHud.phase=0;qmHud.angle=0.0f;qmHud.alpha=255;qmHud.confirmable=1;
+        return;
+    }
     if (open) {
         /* Keep the native angle while changing action and availability. */
         QM_HudUpdateAlpha(&qmHud, QuickMenu_MusicFront()?QuickMenu_PlayReady():(QuickMenu_MapInFront()?QuickMenu_PageReady():QuickMenu_CanConfirm()), QuickMenu_NowMs());
@@ -76,6 +82,7 @@ static float QM_HudAngle(InterfaceContext* interfaceCtx) {
 }
 
 static int QM_HudAAlpha(int nativeAlpha) {
+    if (QuickMenu_SaveState()) return 255;
     /* Both the A background and its text use this exact same alpha.
      * Return to the actual native alpha once the gameplay face is visible. */
     if (qmHud.shown != QM_HUD_DECIDE || nativeAlpha == 0) return nativeAlpha;
@@ -122,6 +129,7 @@ static u8 qmPlayCN[384]={
 };
 #endif
 static void* QM_HudATexture(void* nativeTexture) {
+    if (QuickMenu_SaveState()) return Interface_ActionLabelTexture(DO_ACTION_DECIDE, 4);
     if (qmHud.shown == QM_HUD_GAME) return nativeTexture;
     if(QuickMenu_MusicFront()){
 #ifdef LANGUAGE_CHI_QM
