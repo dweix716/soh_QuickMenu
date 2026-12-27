@@ -1,0 +1,46 @@
+name: Publish QuickMenu V1.1
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-v1.1.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency: quickmenu-release-v1-1
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify both original build archives and publish v1.1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: 068b863facb0282da8a88de152c88a8dad0d8a35
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          packages=()
+          verify() {
+            local id="$1" file="$2.zip" sha="$3" edition="$4" exe="$5"
+            gh api "$repo/actions/artifacts/$id/zip" > "$file"
+            echo "$sha  $file" | sha256sum -c -
+            python3 - "$file" "$edition" "$exe" <<'PY'
+          import hashlib, os, sys, zipfile
+          path, edition, exe = sys.argv[1:]
+          with zipfile.ZipFile(path) as z:
+              assert sorted(z.namelist()) == sorted([exe, 'BUILD_INFO.txt']), z.namelist()
+              info = dict(x.split('=', 1) for x in z.read('BUILD_INFO.txt').decode('utf-8-sig').splitlines() if '=' in x)
+              assert info['Source'] == os.environ['SOURCE'] and info['Edition'] == edition
+              assert info['QuickMenu'] == 'V1.1' and info['File'] == exe
+              data = z.read(exe)
+              assert data[:2] == b'MZ' and hashlib.sha256(data).hexdigest() == info['SHA256'].lower()
+              print(edition, info['GameVersion'], info['SHA256'])
+          PY
+            packages+=("$file")
+          }
+          verify 17906545651 soh_QuickMenu_V1.1_CN_Windows_x64 5c9c5b7a598b1c9399a6d64391b850e79f466eb9602f07837030b1be53a5a7e2 CN soh_QuickMenu_V1.1.exe
+          verify 17905749631 soh_QuickMenu_V1.1_EN_9.3.2_Windows_x64 51b96e6cae0d6ed78b13c1bfcc8896ca1163e53e220c26d4b58a4f5117aa09f1 EN soh_QuickMenu_V1.1_EN_9.3.2.exe
+          gh release create v1.1 "${packages[@]}" --target "$SOURCE" --title "QuickMenu V1.1" --notes-file RELEASE_V1.1.md --latest

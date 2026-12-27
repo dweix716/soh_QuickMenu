@@ -4,7 +4,7 @@
 
 ## English
 
-This source update targets **Center Scroll** in both the English and Chinese editions. The input repeat interval, selection order, scroll duration and final slot positions stay the same.
+This update targets **Center Scroll** in both the English and Chinese editions. The input repeat interval, selection order, scroll duration and final slot positions stay the same.
 
 - **Continuous scrolling** — All items on the active axis use one scroll position per rendered frame. During a steady hold, QuickMenu uses elapsed time between render submissions to compensate for irregular game ticks. Corrections are bounded and stop at the selected item.
 - **Center zoom** — Icons ease into and out of their largest or smallest size at the center. Adjacent icons keep the configured gap throughout the transition.
@@ -12,7 +12,7 @@ This source update targets **Center Scroll** in both the English and Chinese edi
 - **Wraparound** — After several laps, resetting the internal position counter preserves each item’s animation history in both directions.
 - **Map diagnostics** — Normal play no longer writes the map trace to disk. Define `QUICKMENU_MAP_TRACE` when compiling to enable diagnostic logging.
 
-Build from `main` using [EN 9.3.2](https://github.com/dweix716/soh_QuickMenu/actions/workflows/build-en.yml) or [CN 9.2.3-cn-rc2](https://github.com/dweix716/soh_QuickMenu/actions/workflows/build.yml). The [V1.0 downloads](https://github.com/dweix716/soh_QuickMenu/releases/tag/v1.0) remain unchanged.
+**Installation** — Choose the ZIP matching your base game, [EN 9.3.2](https://github.com/HarbourMasters/Shipwright/releases/tag/9.3.2) or [CN 9.2.3-cn-rc2](https://github.com/wonderfulnx/Shipwright-CN/releases/tag/9.2.3-cn-rc2). Back up saves and settings. Extract the ZIP beside the original `soh.exe` and run the QuickMenu executable. Keep the matching `soh.o2r`. Game resources are not included.
 
 ## 简体中文
 
@@ -24,4 +24,4 @@ Build from `main` using [EN 9.3.2](https://github.com/dweix716/soh_QuickMenu/act
 - **循环滚动** — 修复长按滚动多圈后，内部位置计数归位时可能丢失图标上一帧位置记录的问题，正反两个方向均已处理。
 - **地牢地图日志** — 默认关闭地图绘制过程中的调试日志写入。需要排查问题时可在编译时定义 `QUICKMENU_MAP_TRACE`。
 
-从 `main` 分支编译 [中文版 9.2.3-cn-rc2](https://github.com/dweix716/soh_QuickMenu/actions/workflows/build.yml) 或 [英文版 9.3.2](https://github.com/dweix716/soh_QuickMenu/actions/workflows/build-en.yml)。[V1.0 下载包](https://github.com/dweix716/soh_QuickMenu/releases/tag/v1.0) 保持不变。
+**安装方式** — 请按游戏版本下载对应的 Windows x64 压缩包。英文版适配 9.3.2，中文版适配 9.2.3-cn-rc2。备份存档和设置后，解压至原版 `soh.exe` 所在目录，保留对应版本的 `soh.o2r`，运行 QuickMenu 可执行文件。压缩包不含游戏资源。
