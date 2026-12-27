@@ -79,6 +79,11 @@ static void QM_DrawEquipped(PlayState* play,float x,float y,float size,int alpha
     gSP1Triangle(OVERLAY_DISP++,6,7,8,0);
     CLOSE_DISPS(play->state.gfxCtx);
 }
+static float qmPageScale=1.0f,qmPageX;
+static void QM_PageOrigin(float x,float y){
+    Matrix_Translate(qmPageX+qmPageScale*x,qmPageScale*y,0,MTXMODE_NEW);
+    Matrix_Scale(qmPageScale,qmPageScale,1,MTXMODE_APPLY);
+}
 static int qmItemsRear;
 extern int QuickMenu_Session(void),QuickMenu_ScrollMode(void);
 extern void QuickMenu_RecordPose(Mtx* dest,int key,int session);
@@ -107,7 +112,7 @@ static void QM_DrawIcon(PlayState* play,int item,int slot,float px,float py,floa
      * original game frames; all overlays share the same translation. */
     FrameInterpolation_RecordOpenChild("QuickMenuIcon",id);
     Matrix_Push();
-    Matrix_Translate(px-160.0f-size*0.5f,120.0f-py+size*0.5f,0.0f,MTXMODE_NEW);
+    QM_PageOrigin(px-160.0f-size*0.5f,120.0f-py+size*0.5f);
     float scale=QM_IconScale(size,baseSize);
     Matrix_Scale(scale,scale,1.0f,MTXMODE_APPLY);
     size=(float)baseSize;
@@ -212,7 +217,7 @@ static void QM_DrawOverflow(PlayState* play,int d,int inward,float cx,float cy,i
         QM_Vertex(v+k*4+i,ax*along-ay*across,ay*along+ax*across,0,0,r,g,b,k==0?0:alpha);
     }
     FrameInterpolation_RecordOpenChild("QuickMenuOverflow",d*2+inward);
-    Matrix_Push();Matrix_Translate(cx-160.0f,120.0f-cy,0.0f,MTXMODE_NEW);
+    Matrix_Push();QM_PageOrigin(cx-160.0f,120.0f-cy);
     Matrix_Scale(1.0f/16.0f,1.0f/16.0f,1.0f,MTXMODE_APPLY);
     OPEN_DISPS(play->state.gfxCtx);
     gSPMatrix(OVERLAY_DISP++,MATRIX_NEWMTX(play->state.gfxCtx),G_MTX_MODELVIEW|G_MTX_LOAD);
@@ -234,7 +239,7 @@ static void QM_FixedDiamond(PlayState* play,float cx,float cy,float size,int fad
     float scale=(size+12.0f)/(nominal+12.0f);
     fade=(int)(fade*qmItemsOpacity+0.5f);if(fade<=0)return;
     FrameInterpolation_RecordOpenChild("QuickMenuFixedDiamond",0);
-    Matrix_Push();Matrix_Translate(cx-160.0f,120.0f-cy,0.0f,MTXMODE_NEW);
+    Matrix_Push();QM_PageOrigin(cx-160.0f,120.0f-cy);
     Matrix_Scale(scale/16.0f,scale/16.0f,1.0f,MTXMODE_APPLY);
     OPEN_DISPS(play->state.gfxCtx);
     gSPMatrix(OVERLAY_DISP++,QM_Pose(play,0),G_MTX_MODELVIEW|G_MTX_LOAD);
@@ -328,7 +333,7 @@ static void QM_DrawBubble(PlayState* play,int a,int cx,int cy,int size,QM_Bubble
     }
     FrameInterpolation_RecordOpenChild("QuickMenuMemory",a);
     Matrix_Push();
-    Matrix_Translate(cx+b.offset-160.0f,120.0f-cy+b.offset,0,MTXMODE_NEW);
+    QM_PageOrigin(cx+b.offset-160.0f,120.0f-cy+b.offset);
     /* Local +Y points down on screen. Rotate the pointer toward the center. */
     Matrix_RotateZ(a?-0.7853981634f:2.3561944902f,MTXMODE_APPLY);
     Matrix_Scale(b.scale*(1.0f-0.21f*b.stretch)/128.0f,
@@ -353,7 +358,7 @@ static void QM_DrawScrollAxis(PlayState* play,int a,int active,QM_Bubble bubble,
     int total=QuickMenu_AxisCount(a),target=QuickMenu_AxisTarget(a),wrap=QuickMenu_WrapMode();
     int neg=a==0?3:0,pos=a==0?1:2,k,d,n,side,rank,fade;float sz;
     float speed,p=QuickMenu_AxisPosition(a,now,&speed),space[2],edgePos[2]={0,0};
-    int track=active && !qmItemsRear && QuickMenu_IsOpen() && !QuickMenu_MapFocus() && bubble.amount==0.0f;
+    int track=qmPageScale==1.0f && active && !qmItemsRear && QuickMenu_IsOpen() && !QuickMenu_MapFocus() && bubble.amount==0.0f;
     int cap[2],visible[2],edgeD[2]={-1,-1},edgeN[2]={-1,-1},edgeSize[2]={0,0},settled[2]={1,1};
     space[0]=a==0?cx-left:cy-4;space[1]=a==0?right-cx:236-cy;
     cap[0]=QM_ArmCapacity(space[0],size,center,gap,limit,total>0?total-1:0);
@@ -758,8 +763,8 @@ static void* qmDungeonItemTexs[] = {
         gQuestIconDungeonMapTex,
     };
 extern int QuickMenu_MapAvailable(void),QuickMenu_MapFocus(void),QuickMenu_MapFloor(void),QuickMenu_MapSide(void),QuickMenu_MapItem(void),QuickMenu_MapFloorVisible(int f);
-extern float QuickMenu_MapBlend(void),QuickMenu_MapFrontAlpha(void);
-extern int QuickMenu_DrawBlurBackground(PlayState* play,int role,float mix,int switching);
+extern float QuickMenu_MapFrontAlpha(void);
+extern int QuickMenu_PagePose(int id,float* x,float* scale,float* alpha,float* z);
 extern PauseMapMarksData gPauseMapMarkDataTable[],gPauseMapMarkDataTableMasterQuest[];
 static Gfx* QM_MapSolid(PlayState* play,Gfx* dl,float x,float y,float w,float h,int r,int g,int b,int alpha){
     int i;Vtx* v=Graph_Alloc(play->state.gfxCtx,4*sizeof(Vtx));
@@ -935,6 +940,50 @@ static void QM_MapTrace(const char* stage,int m,int f,int lang,int idx,int rear)
 #else
 #define QM_MapTrace(...) ((void)0)
 #endif
+extern int QuickMenu_MusicEnabled(void),QuickMenu_MusicFront(void),QuickMenu_Song(void);
+extern int QuickMenu_SongWidth(void),QuickMenu_KeyAlpha(int i);
+extern int QuickMenu_Learned(int i),QuickMenu_SongKeys(int* keys);
+static void QM_DrawScore(PlayState* play,int rear,float opacity){
+    static const void* icons[]={gOcarinaBtnIconATex,gOcarinaBtnIconCDownTex,gOcarinaBtnIconCRightTex,
+                                gOcarinaBtnIconCLeftTex,gOcarinaBtnIconCUpTex};
+    static const int colors[][3]={{119,230,74},{244,76,40},{78,145,255},{255,172,32},{218,91,213},{255,230,83}};
+    int i,j,a=(int)(255*(rear?1.0f:QuickMenu_MapFrontAlpha())*opacity+0.5f),keys[8],n;
+    float x,y,scale=1.0f,cx=160.0f;
+    Gfx* dl;
+    if(!QuickMenu_MusicEnabled() || a<=0)return;
+
+    func_8008A994(&play->interfaceCtx);Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+    FrameInterpolation_RecordOpenChild("QuickMenuScore",rear);
+    Matrix_Push();QM_PageOrigin(cx-160,0);
+    Matrix_Scale(scale/16.0f,scale/16.0f,1,MTXMODE_APPLY);
+    OPEN_DISPS(play->state.gfxCtx);dl=OVERLAY_DISP;
+    gSPMatrix(dl++,MATRIX_NEWMTX(play->state.gfxCtx),G_MTX_MODELVIEW|G_MTX_LOAD);
+    gDPSetAlphaCompare(dl++,G_AC_NONE);gDPSetTextureLUT(dl++,G_TT_NONE);
+    dl=QM_MapSolid(play,dl,-76,-45,152,90,63,63,37,a*67/100);
+    for(i=0;i<12;i++){
+        int active=!rear && i==QuickMenu_Song();
+        int alpha=QuickMenu_Learned(i)?a:a/6;
+        const int* rgb=colors[i%6];
+        float size=active?15:12;
+        x=-60+24*(i%6);y=-30+26*(i/6);
+        if(active)dl=QM_MapCursor(play,dl,x-12,y-12,24,24,a);
+        gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
+        gDPSetPrimColor(dl++,0,0,i<6?235:rgb[0],i<6?235:rgb[1],i<6?235:rgb[2],alpha);
+        dl=QM_IA8(play,dl,(void*)gSongNoteTex,16,24,x-size/2,y-size*0.75f,size,size*1.5f);
+    }
+    n=QuickMenu_SongKeys(keys);
+    for(i=0;i<n;i++){
+        j=keys[i];
+        if(j<0 || j>=5)continue;
+        x=(i-(QuickMenu_SongWidth()-1)*0.5f)*17;
+
+        gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
+        gDPSetPrimColor(dl++,0,0,j?255:64,j?225:140,j?48:255,a*QuickMenu_KeyAlpha(i)/255);
+        dl=QM_IA8(play,dl,(void*)icons[j],16,16,x-7.5f,18,15,15);
+    }
+    OVERLAY_DISP=dl;CLOSE_DISPS(play->state.gfxCtx);
+    Matrix_Pop();FrameInterpolation_RecordCloseChild();Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+}
 static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
     int m=gSaveContext.mapIndex,f=QuickMenu_MapFloor(),i,j,idx,lang=gSaveContext.language;
     int a=(int)(255.0f*(rear?1.0f:QuickMenu_MapFrontAlpha())*opacity+0.5f);
@@ -948,12 +997,13 @@ static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
     idx=gMapData->dgnMinimapTexIndexBase[m]+gMapData->floorTexIndexOffset[m][f];
     if(idx<0 || idx+1>=ARRAY_COUNT(qmDungeonTexs))return;
     if(lang<0 || lang>=ARRAY_COUNT(qmDungeonTitleTexs)/10)lang=0;
+
     if(x<left+87*scale)x=left+87*scale;if(x>right-87*scale)x=right-87*scale;
     if(y<4+76*scale)y=4+76*scale;if(y>236-76*scale)y=236-76*scale;
     QM_MapTrace("setup",m,f,lang,idx,rear);
     func_8008A994(&play->interfaceCtx);Gfx_SetupDL_39Overlay(play->state.gfxCtx);
     FrameInterpolation_RecordOpenChild("QuickMenuDungeon",0);
-    Matrix_Push();Matrix_Translate(x-160.0f,120.0f-y,0.0f,MTXMODE_NEW);Matrix_Scale(scale/16.0f,scale/16.0f,1.0f,MTXMODE_APPLY);
+    Matrix_Push();QM_PageOrigin(x-160.0f,120.0f-y);Matrix_Scale(scale/16.0f,scale/16.0f,1.0f,MTXMODE_APPLY);
     OPEN_DISPS(play->state.gfxCtx);dl=OVERLAY_DISP;
     gSPMatrix(dl++,MATRIX_NEWMTX(play->state.gfxCtx),G_MTX_MODELVIEW|G_MTX_LOAD);
     gDPSetAlphaCompare(dl++,G_AC_NONE);
@@ -1037,36 +1087,7 @@ static void QM_DrawDungeon(PlayState* play,int rear,float opacity){
     OVERLAY_DISP=dl;CLOSE_DISPS(play->state.gfxCtx);Matrix_Pop();FrameInterpolation_RecordCloseChild();Gfx_SetupDL_39Overlay(play->state.gfxCtx);
     QM_MapTrace("complete",m,f,lang,idx,rear);
 }
-/* The cache staging pass has its own interpolation namespace. It is
- * never visible in the final frame; rear cursors are deliberately omitted. */
-static float qmLayerBlend;
-void QuickMenu_DrawRearSnapshot(PlayState* play,int role){
-    FrameInterpolation_RecordOpenChild("QuickMenuRearSnapshot",role);
-    if(role==1)QM_DrawDungeon(play,1,1.0f);
-    else if(role==2)QM_DrawItems(play,1,1.0f);
-    FrameInterpolation_RecordCloseChild();
-}
-void QuickMenu_DrawBackLayer(PlayState* play){
-    int role,rendered,switching;float mix;
-    if(!QuickMenu_IsVisible() || !QuickMenu_MapAvailable())return;
-    qmLayerBlend=QuickMenu_MapBlend();role=qmLayerBlend<0.5f?1:2;
-    switching=qmLayerBlend>0.0f && qmLayerBlend<1.0f;
-    mix=role==1?1.0f-2.0f*qmLayerBlend:2.0f*qmLayerBlend-1.0f;
-    rendered=QuickMenu_DrawBlurBackground(play,role,mix,switching);
-    /* Never display an unblurred rear map, including cold cache frames.
-     * Preserve the existing rear-item fallback and L3 blend geometry. */
-    if(rendered!=role && role==2){
-        FrameInterpolation_RecordOpenChild("QuickMenuLiveRear",role);
-        QM_DrawItems(play,1,mix*0.45f);
-        FrameInterpolation_RecordCloseChild();
-    }
-}
-static void QuickMenu_Draw(PlayState* play){
-    if(!QuickMenu_IsVisible() || play->pauseCtx.state || play->pauseCtx.debugState || R_PAUSE_MENU_MODE!=0)return;
-    if(!QuickMenu_MapAvailable())QM_DrawItems(play,0,1.0f);
-    else if(qmLayerBlend<0.5f)QM_DrawItems(play,0,1.0f-2.0f*qmLayerBlend);
-    else QM_DrawDungeon(play,0,2.0f*qmLayerBlend-1.0f);
-}
+/* @PAGES@ */
 
 #undef QM_MapTrace
 #undef QM_ARROW_SLOT

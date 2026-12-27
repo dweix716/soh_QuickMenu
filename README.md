@@ -2,13 +2,24 @@
 
 [English](#english) | [简体中文](#简体中文)
 
-[![Source v1.1](https://img.shields.io/badge/source-v1.1-16845b)](RELEASE_V1.1.md) [![Release v1.1](https://img.shields.io/badge/release-v1.1-blue)](https://github.com/dweix716/soh_QuickMenu/releases/tag/v1.1) ![Platform](https://img.shields.io/badge/platform-Windows%20x64-blue)
+[![Source v1.8](https://img.shields.io/badge/source-v1.8-16845b)](#controls--操作) [![Release v1.1](https://img.shields.io/badge/release-v1.1-blue)](https://github.com/dweix716/soh_QuickMenu/releases/tag/v1.1) ![Platform](https://img.shields.io/badge/platform-Windows%20x64-blue)
 
 An in-game quick menu for Ocarina of Time on PC. Quickly select items and equipment, assign shortcuts and browse dungeon maps.
 
 《塞尔达传说：时之笛》PC 版快捷菜单 MOD，支持快速切换道具及装备、绑定快捷键和查看地牢地图。
 
-**[V1.1 release notes / V1.1 更新说明](RELEASE_V1.1.md)** · [Build from main / 从 main 编译](https://github.com/dweix716/soh_QuickMenu/actions)
+**[V1.1 release notes / V1.1 更新说明](RELEASE_V1.1.md)** · [Build feature/v1.8 / 编译 feature/v1.8](https://github.com/dweix716/soh_QuickMenu/actions)
+
+## V1.8 development branch / V1.8 开发分支
+
+Select **feature/v1.8** in Run workflow for the [CN build](https://github.com/dweix716/soh_QuickMenu/actions/workflows/build.yml) or [EN build](https://github.com/dweix716/soh_QuickMenu/actions/workflows/build-en.yml). The downloads below are the previous stable release.
+
+在对应的中文或英文编译工作流中选择 **feature/v1.8**。下方下载链接为上一版正式版。测试存储前请备份存档。
+
+- **Pages / 页面** — Items open in front. L2 cycles Items → Map → Songs → Items. R2 reverses direction. Disabled pages and unavailable dungeon maps are skipped. / 道具默认在前，左后方为地牢地图，右后方为乐谱。L2 依次切换到地图、乐谱、道具，R2 反向。只剩两页时，另一页居中虚化。
+- **Songs / 乐谱** — Select a learned song to see the button sequence. Play follows the native playback staff and locks menu input until playback ends. / 选中已学曲目后横向显示按键。播放时跟随游戏音频进度逐个显示，结束后回到选曲。
+- **Save / 存储** — B opens a confirmation prompt. Only confirming Yes calls the game’s save routine. Disable this option to restore B to Return. / 绿键呼出原生文字的存储确认框，默认选中“是”，按 A 确认写入。关闭该功能后 B 恢复返回。
+- **HUD** — Skulltulas and the total number of heart pieces use fixed positions beside rupees. The heart shows progress toward the next group of four. / 卢比右侧固定显示黄金骷髅和心之碎片累计数，心形图标显示当前组进度。可在设置关闭。
 
 ## V1.1 Windows downloads / V1.1 Windows 下载
 
@@ -59,9 +70,12 @@ An in-game quick menu for Ocarina of Time on PC. Quickly select items and equipm
 | Default / 默认按键 | Action / 功能 |
 | --- | --- |
 | R3 | Open or close QuickMenu / 打开或关闭快捷菜单 |
-| L3 | Switch items and dungeon map / 切换道具与地牢地图 |
-| Stick / 摇杆 | Navigate / 选择道具或地图 |
-| A | Confirm when items are in front / 道具回到前景后确认 |
+| L2 / R2 | Rotate left / right · 左右循环切页 |
+| L3 | Toggle dungeon map / 切换地牢地图 |
+| Select / Back | Toggle songs / 切换乐谱 |
+| Stick / 摇杆 | Navigate / 选择道具、楼层、曲目或存储选项 |
+| B | Save prompt or cancel / 存储菜单或取消 |
+| A | Confirm, return from map or play / 确认、地图返回或播放 |
 
 - QuickMenu settings / 功能设置 — **Enhancements → Items → QuickMenu**
 - Controller bindings / 按键设置 — **Settings → Controls → Configure Controller → QuickMenu**

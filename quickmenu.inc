@@ -1,8 +1,8 @@
-/* QuickMenu V1.1: direction 0 up, 1 right, 2 down, 3 left. */
+/* QuickMenu V1.8: direction 0 up, 1 right, 2 down, 3 left. */
 extern void QuickMenu_ClearNativeMapTextures(void);
 static int qmMapFocus,qmMapFloor,qmMapSide,qmMapItem,qmPreviousMap,qmMapAvailable,qmSession;
-static float qmMapFrom;
-static u32 qmMapStart;
+static int qmSaving,qmYes,qmTriggerHeld;
+static u32 qmSavedAt;
 static int qmAudioOwned;
 /* Per logical frame, exactly the same decision that suppresses Play_Update. */
 static int qmGameplayPaused;
@@ -524,16 +524,37 @@ int QuickMenu_MapFloorVisible(int f){
     return qmMapAvailable && f>=0 && f<8 && gMapData->floorID[m][f] &&
       (f==VREG(30) || (gSaveContext.sceneFlags[m].floors & gBitFlags[f]) || CHECK_DUNGEON_ITEM(DUNGEON_MAP,m));
 }
-float QuickMenu_MapBlend(void){
-    float t=QM_Unit((float)(u32)(QuickMenu_NowMs()-qmMapStart)/200.0f);
-    t=t*t*(3.0f-2.0f*t);
-    return qmMapFrom+(qmMapFocus-qmMapFrom)*t;
+/* @CAROUSEL@ */
+int QuickMenu_MapInFront(void){return QM_NearestPage()==1;}
+int QuickMenu_SaveState(void){return qmSaving;}
+int QuickMenu_SaveYes(void){return qmYes;}
+int QuickMenu_SaveEnabled(void){
+    return gSaveContext.fileNum!=0xff && CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.Save"),1);
 }
-static void QM_MapSwitch(int focus){
-    qmMapFrom=QuickMenu_MapBlend();qmMapStart=QuickMenu_NowMs();qmMapFocus=focus;
-    if(qmScrollMode)QM_AxisRelease(qmMapStart,QM_RepeatMs());
-    qmStick=-1;qmRepeatInterval=0;
-    QM_Sound(focus?NA_SE_SY_WIN_SCROLL_RIGHT:NA_SE_SY_WIN_SCROLL_LEFT);
+int QuickMenu_PageReady(void){return qmOpen && qmReady && !QM_Turning() && !qmSaving;}
+static int QM_SaveTick(PlayState* play,Input* in,int cancel){
+    if(!qmSaving)return 0;
+    if(cancel || (in->press.button & (BTN_B|BTN_START)) || !QuickMenu_SaveEnabled()){
+        qmSaving=0;return 1;
+    }
+    if(qmSaving==2){
+        if((u32)(QuickMenu_NowMs()-qmSavedAt)>=1200 || (in->press.button&BTN_A))qmSaving=0;
+        return 1;
+    }
+    int old=qmYes;
+    if(in->cur.stick_x<-35 || (in->press.button&BTN_DLEFT))qmYes=1;
+    else if(in->cur.stick_x>35 || (in->press.button&BTN_DRIGHT))qmYes=0;
+    if(old!=qmYes)QM_Sound(NA_SE_SY_CURSOR);
+    if(in->press.button&BTN_A){
+        qmSaving=0;
+        if(qmYes){
+            Play_PerformSave(play);
+            QM_Sound(NA_SE_SY_PIECE_OF_HEART);
+            qmSavedAt=QuickMenu_NowMs();
+            if(!CVarGetInteger(CVAR_ENHANCEMENT("SkipSaveConfirmation"),0))qmSaving=2;
+        }
+    }
+    return 1;
 }
 static void QM_MapMove(int d){
     int oldF=qmMapFloor,oldS=qmMapSide,oldI=qmMapItem,i,delta=d==0?-1:1;
@@ -543,13 +564,134 @@ static void QM_MapMove(int d){
     if(oldF!=qmMapFloor || oldS!=qmMapSide || oldI!=qmMapItem)QM_Sound(NA_SE_SY_CURSOR);
 }
 static void QM_InvalidateBlur(void);
+static int qmMusicEnabled, qmScore, qmPrevSelect, qmSong, qmWaitNeutral;
+enum { QM_IDLE, QM_LEAD, QM_LISTEN };
+static int qmPhase,qmTimer,qmPlayed,qmButtons[8];
+int QuickMenu_MusicEnabled(void){return qmMusicEnabled;}
+int QuickMenu_MusicFront(void){return QM_NearestPage()==2;}
+int QuickMenu_Song(void){return qmSong;}
+int QuickMenu_Learned(int i){
+    int bit=QUEST_SONG_MINUET+(i+6)%12;
+    return CHECK_QUEST_ITEM(bit)!=0;
+}
+static int QM_AudioIndex(void){return gOcarinaSongItemMap[(qmSong+6)%12];}
+int QuickMenu_PlayReady(void){
+    return qmOpen && qmReady && qmMapFocus && qmScore && !qmPhase &&
+           QuickMenu_PageReady() && QuickMenu_Learned(qmSong);
+}
+static int qmKeyAlpha[8];
+int QuickMenu_SongWidth(void){
+    int n=gOcarinaSongButtons[QM_AudioIndex()].numButtons;
+    return n>8?8:n;
+}
+int QuickMenu_KeyAlpha(int i){return qmPhase==QM_LISTEN?qmKeyAlpha[i]:255;}
+int QuickMenu_SongKeys(int* keys){
+    int i,n=0,s=QM_AudioIndex();
+    if(!QuickMenu_Learned(qmSong))return 0;
+    if(qmPhase==QM_LEAD)return 0;
+    if(qmPhase==QM_LISTEN){
+        for(i=0;i<qmPlayed;i++)keys[i]=qmButtons[i];
+        return qmPlayed;
+    }
+    n=gOcarinaSongButtons[s].numButtons;
+    if(n>8)n=8;
+    for(i=0;i<n;i++)keys[i]=gOcarinaSongButtons[s].buttonsIndex[i];
+    return n;
+}
+static void QM_StopSong(void){
+    if(qmPhase==QM_LISTEN)AudioOcarina_SetInstrument(0);
+    qmPhase=qmPlayed=qmTimer=0;
+}
+static void QM_ReadStaff(OcarinaStaff* staff){
+    int pos=staff->pos,btn=staff->buttonIndex;
+    if(pos<=qmPlayed || pos>8 || btn<0 || btn>4)return;
+    /* Fill skipped positions from the same native table on slow updates. */
+    while(qmPlayed<pos-1){
+        int s=QM_AudioIndex();
+        if(qmPlayed>=gOcarinaSongButtons[s].numButtons)return;
+        qmButtons[qmPlayed]=gOcarinaSongButtons[s].buttonsIndex[qmPlayed];
+        qmPlayed++;
+    }
+    qmButtons[qmPlayed++]=btn;
+}
+static u32 qmSongStart;
+static int QM_SongTick(void){
+    OcarinaStaff* staff;
+    int i;
+    switch(qmPhase){
+        case QM_LEAD:
+            if(--qmTimer==0){
+                AudioOcarina_SetInstrument(1);
+                AudioOcarina_SetInstrument(1);
+                AudioOcarina_SetPlaybackSong(QM_AudioIndex()+1,1);
+                staff=AudioOcarina_GetPlaybackStaff();
+                staff->pos=0;
+                for(i=0;i<8;i++)qmKeyAlpha[i]=0;
+                qmSongStart=QuickMenu_NowMs();qmPhase=QM_LISTEN;
+            }
+            return 1;
+        case QM_LISTEN:
+            staff=AudioOcarina_GetPlaybackStaff();
+            QM_ReadStaff(staff);
+            for(i=0;i<qmPlayed;i++){
+                qmKeyAlpha[i]+=VREG(50)>0?VREG(50):255;
+                if(qmKeyAlpha[i]>255)qmKeyAlpha[i]=255;
+            }
+            if(staff->state==0 || (u32)(QuickMenu_NowMs()-qmSongStart)>30000)QM_StopSong();
+            return 1;
+    }
+    return 0;
+}
+static void QM_SongMove(int d){
+    int old=qmSong;
+    if(d==0 || d==2)qmSong=(qmSong+6)%12;
+    else qmSong=qmSong/6*6+(qmSong+(d==1?1:5))%6;
+    if(old!=qmSong)QM_Sound(NA_SE_SY_CURSOR);
+}
+static void QM_FocusTarget(void){
+    qmScore=QM_TargetPage()==2;qmMapFocus=QM_TargetPage()!=0;
+    if(qmScore)for(int i=0;i<12 && !QuickMenu_Learned(qmSong);i++)qmSong=(qmSong+1)%12;
+}
+static void QM_PageStep(int delta){
+    if(qmRing.count<2)return;
+    u32 now=QuickMenu_NowMs();
+    if(qmScrollMode)QM_AxisRelease(now,QM_RepeatMs());
+    QM_TurnRing(delta,now);QM_FocusTarget();
+    qmStick=-1;qmRepeatInterval=0;
+    QM_Sound(delta>0?NA_SE_SY_WIN_SCROLL_LEFT:NA_SE_SY_WIN_SCROLL_RIGHT);
+}
+static void QM_DirectPage(int id){
+    int wanted=QM_TargetPage()==id?0:id;
+    int next=qmRing.order[QM_ModPage(qmRing.target+1,qmRing.count)];
+    QM_PageStep(next==wanted?1:-1);
+}
 static int QM_Tick(PlayState* play) {
     int r3=!!(play->state.input[0].cur.button & BTN_QUICKMENU_TOGGLE);
     int map=!!(play->state.input[0].cur.button & BTN_QUICKMENU_MAP);
+    int sel=!!(play->state.input[0].cur.button & BTN_QUICKMENU_MUSIC);
+    int selectEdge=sel&&!qmPrevSelect;
     int edge=r3&&!qmPreviousR3,mapEdge=map&&!qmPreviousMap,d=-1,x,y,k,oldDir,oldIndex;
     static const int keys[]={BTN_CLEFT,BTN_CDOWN,BTN_CRIGHT,BTN_DUP,BTN_DDOWN,BTN_DLEFT,BTN_DRIGHT};
     Input* in=&play->state.input[0];Player* p=GET_PLAYER(play);qmPreviousR3=r3;qmPreviousMap=map;
-    qmMapAvailable=QM_MapSupported(play);if(!qmMapAvailable){qmMapFocus=0;qmMapFrom=0;}
+    qmPrevSelect=sel;
+    int triggers=((in->cur.button & BTN_QUICKMENU_LEFT)?1:0)|((in->cur.button & BTN_QUICKMENU_RIGHT)?2:0);
+    int triggerEdge=triggers&~qmTriggerHeld;
+    qmTriggerHeld=triggers;
+    int hasMap=QM_MapSupported(play),music=!!CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.Music"),1);
+    if(!qmRing.count || qmMapAvailable!=hasMap || qmMusicEnabled!=music){
+        int entering=hasMap && !qmMapAvailable;
+        qmMapAvailable=hasMap;qmMusicEnabled=music;
+        if(!music)QM_StopSong();
+        if(entering && qmOpen){
+            qmMapFloor=VREG(30);qmMapSide=qmMapItem=0;
+            if(!QuickMenu_MapFloorVisible(qmMapFloor)){
+                qmMapFloor=0;
+                for(k=0;k<8;k++)if(QuickMenu_MapFloorVisible(k)){qmMapFloor=k;break;}
+            }
+        }
+        QM_ChangeRing(hasMap,music,qmOpen,QuickMenu_NowMs());
+        QM_FocusTarget();
+    }
     /* Menu toggle wins if both logical shortcuts fire together. */
     if(edge)mapEdge=0;
     /* Interface_Draw skips the entire HUD under NoUI. Keep sampling edges
@@ -561,29 +703,55 @@ static int QM_Tick(PlayState* play) {
        play->gameOverCtx.state!=GAMEOVER_INACTIVE || (p->stateFlags2 & PLAYER_STATE2_OCARINA_PLAYING) ||
        (p->stateFlags1 & (PLAYER_STATE1_DEAD|PLAYER_STATE1_GETTING_ITEM|PLAYER_STATE1_START_CHANGING_HELD_ITEM))) {
         if(play->pauseCtx.state)qmAudioOwned=0;
-        QM_InvalidateBlur();QM_ClearAnimation();qmMapFocus=0;qmMapFrom=0;
+        QM_StopSong();qmScore=qmWaitNeutral=0;QM_InvalidateBlur();QM_ClearAnimation();qmMapFocus=0;qmSaving=0;
         return 0;
     }
     QM_Animate();
-    if(mapEdge && qmMapAvailable && qmOpen && !edge){QM_MapSwitch(!qmMapFocus);return 1;}
+    /* Sample shortcut edges above the lock so held keys cannot fire later. */
+    QM_SampleRing(QuickMenu_NowMs());
+    if(QM_SongTick())return 1;
+    if(QM_SaveTick(play,in,edge))return 1;
+    if(qmOpen && !edge){
+        if(mapEdge && qmMapAvailable){QM_DirectPage(1);return 1;}
+        if(selectEdge && qmMusicEnabled){QM_DirectPage(2);return 1;}
+        if(triggerEdge && triggers!=3 && qmRing.count>1){
+            QM_PageStep(triggerEdge==1?1:-1);return 1;
+        }
+    }
     if(edge){
         if(qmOpen){if(qmScrollMode)QM_AxisRelease(QuickMenu_NowMs(),QM_RepeatMs());QM_Transition(0);return 1;}
         if(!qmVisible){QM_ClearFeedback();QM_Refresh();QM_Restore();qmSession++;QM_InvalidateBlur();
             if(qmMapAvailable)QuickMenu_ClearNativeMapTextures();
-            qmMapFocus=0;qmMapFrom=0;qmMapStart=QuickMenu_NowMs();qmMapSide=qmMapItem=0;
+            qmMapFocus=0;qmMapSide=qmMapItem=0;
             qmMapFloor=VREG(30);if(qmMapFloor<0 || qmMapFloor>=8)qmMapFloor=0;
             if(qmMapAvailable && !QuickMenu_MapFloorVisible(qmMapFloor))for(k=0;k<8;k++)if(QuickMenu_MapFloorVisible(k)){qmMapFloor=k;break;}
             qmScrollMode=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.CenterScroll"),1)!=0;
             qmWrapMode=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.WrapItems"),0)!=0;
             if(qmScrollMode)QM_AxisInit();
         }
-        QM_Transition(1);qmMapFocus=0;qmMapFrom=0;qmMapStart=QuickMenu_NowMs();qmStick=-1;qmRepeatDue=0;qmRepeatInterval=0;return 1;
+        QM_RingInit(qmMapAvailable,qmMusicEnabled,0);qmSaving=0;
+        QM_Transition(1);qmScore=qmWaitNeutral=qmMapFocus=0;qmStick=-1;qmRepeatDue=0;qmRepeatInterval=0;return 1;
     }
     if(!qmOpen)return qmVisible;
-    if(in->press.button & BTN_B){if(qmScrollMode)QM_AxisRelease(QuickMenu_NowMs(),QM_RepeatMs());QM_Transition(0);return 1;}
-    if(!qmReady){qmStick=-1;qmRepeatDue=0;qmRepeatInterval=0;return 1;}
+    if(!qmReady || QM_Turning()){qmStick=-1;qmRepeatDue=0;qmRepeatInterval=0;return 1;}
+    if(in->press.button & BTN_B){
+        if(qmScrollMode)QM_AxisRelease(QuickMenu_NowMs(),QM_RepeatMs());
+        if(QuickMenu_SaveEnabled()){qmSaving=1;qmYes=1;qmWaitNeutral=1;qmStick=-1;}
+        else QM_Transition(0);
+        return 1;
+    }
     x=in->cur.stick_x;y=in->cur.stick_y;
     if(x>35 || x< -35 || y>35 || y< -35) d=(x<0?-x:x)>(y<0?-y:y)?(x>0?1:3):(y>0?0:2);
+    if(qmWaitNeutral){if(d<0)qmWaitNeutral=0;d=-1;}
+    if(qmMapFocus && qmScore){
+        if(QM_RepeatMove(d,QuickMenu_NowMs(),QM_RepeatMs()))QM_SongMove(d);
+        else if((in->press.button & BTN_A) && QuickMenu_PlayReady()){
+            qmPhase=QM_LEAD;qmTimer=10;qmPlayed=0;qmStick=-1;qmWaitNeutral=1;
+            QM_SongTick();
+        }
+        return 1;
+    }
+    if(qmMapFocus && (in->press.button&BTN_A)){QM_DirectPage(1);return 1;}
     if(qmMapFocus){if(QM_RepeatMove(d,QuickMenu_NowMs(),QM_RepeatMs()))QM_MapMove(d);return 1;}
     {
         u32 now=QuickMenu_NowMs();int interval=QM_RepeatMs(),repeat=(d>=0 && d==qmStick);
@@ -593,9 +761,6 @@ static int QM_Tick(PlayState* play) {
             if(oldDir!=qmDir || oldIndex!=qmIndex){QM_Remember();QM_Sound(NA_SE_SY_CURSOR);}
         }
     }
-    /* During the L3 return, allow navigation but discard confirmation
-     * edges until the item layer is visible in front, including reversals. */
-    if(qmMapAvailable && QuickMenu_MapBlend()>=0.5f)return 1;
     if((in->press.button & BTN_A) && QuickMenu_CanConfirm())QM_Confirm(play,-1);
     for(k=0;k<(CVarGetInteger(CVAR_ENHANCEMENT("DpadEquips"),0)?7:3);k++)if(in->press.button & keys[k]){QM_Confirm(play,k);break;}
     return 1;
@@ -618,12 +783,12 @@ int QuickMenu_GetCenter(void){return QuickMenu_GetItem(qmLastDir,qmLastIndex);}
 /* Use the same selection, readiness and map gates as QM_Tick/QM_Confirm. */
 int QuickMenu_CanConfirm(void){
     int d=qmLastDir,n=qmLastIndex;
-    return qmOpen && qmReady && !qmMapFocus &&
-        (!qmMapAvailable || QuickMenu_MapBlend()<0.5f) &&
+    return QuickMenu_PageReady() && !qmMapFocus &&
         d>=0 && d<4 && n>=0 && n<qmCount[d] && qmEntries[d][n].type>=0;
 }
 void QuickMenu_Reset(void){
-    qmGameplayPaused=0;QM_ClearFeedback();QM_ClearAnimation();qmMapAvailable=qmMapFocus=0;qmMapFrom=0;qmSession++;qmPreviousR3=qmPreviousMap=0;}
+    QM_StopSong();qmSong=qmPrevSelect=qmScore=qmWaitNeutral=0;
+    qmTriggerHeld=0;qmRing.count=0;qmGameplayPaused=0;QM_ClearFeedback();QM_ClearAnimation();qmMapAvailable=qmMapFocus=0;qmSaving=0;qmSession++;qmPreviousR3=qmPreviousMap=0;}
 
 /* V0.8.5.2: one native world snapshot, one world-only blur, two independent
  * rear composites. Never use a copy until the renderer confirms completion.
@@ -636,6 +801,7 @@ extern int QuickMenu_RearItemsSettled(void);
 extern void QuickMenu_GetClassicTargets(int targets[4]);
 typedef struct {
     int session,w,h,left,right,msaa,strength,alt,mirror,scene;
+    int front,rearOpacity,music,hasMap,song;u32 learned;
     int floor,language,mapSize,mapX,mapY,mapOpacity,mapIndex,mapRoom,mapItems,mq;
     u32 visitedRooms,visitedFloors,treasure;
     int iconSize,centerSize,gap,x,y,count,arrow,ammo,key,repeat,scroll,wrap;
@@ -644,11 +810,12 @@ typedef struct {
     u32 itemsRevision;
 } QM_BlurKey;
 typedef struct { QM_BlurKey key; u8 copied; int requested; } QM_BlurCache;
-/* Roles: 0 world only, 1 world + rear map, 2 world + rear items. */
-static QM_BlurCache qmRaw, qmCaches[3], qmStage;
-static int qmStageRole=-1;
+/* 0 world only, 1 behind items, 2 behind the selected secondary page. */
+static QM_BlurCache qmRaw, qmCaches[3];
+static int qmRearStable;
+
 static void QM_InvalidateBlur(void){
-    int i;qmRaw.requested=qmRaw.copied=0;qmStage.requested=qmStage.copied=0;qmStageRole=-1;
+    int i;qmRearStable=0;qmRaw.requested=qmRaw.copied=0;
     for(i=0;i<3;i++){qmCaches[i].requested=0;qmCaches[i].copied=0;}
 }
 static int QM_BlurStrength(void){return 1;}
@@ -676,19 +843,26 @@ static int QM_BuildBlurKey(QM_BlurKey* k,int role,PlayState* play){
     k->msaa=CVarGetInteger(CVAR_SETTING("MSAAValue"),1);k->scene=play->sceneNum;
     k->strength=QM_BlurStrength();k->alt=ResourceMgr_IsAltAssetsEnabled();
     k->mirror=CVarGetInteger(CVAR_ENHANCEMENT("MirroredWorld"),0);
-    if(role==1){
+    if(role){
+        k->front=QM_TargetPage();
+        k->rearOpacity=QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.RearMapOpacity"),48,0,100);
         int m=gSaveContext.mapIndex;
-        if(!qmMapAvailable || m<0 || m>=10)return 0;
-        k->floor=qmMapFloor;k->language=gSaveContext.language;k->mapIndex=m;k->mapRoom=play->interfaceCtx.mapRoomNum;
-        k->mapItems=gSaveContext.inventory.dungeonItems[m];k->mq=ResourceMgr_IsGameMasterQuest();
-        k->visitedRooms=gSaveContext.sceneFlags[m].rooms;k->visitedFloors=gSaveContext.sceneFlags[m].floors;
-        k->treasure=play->actorCtx.flags.chest;
-        k->mapSize=110;
-        k->mapX=160;
-        k->mapY=120;
-        k->mapOpacity=QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.MapOpacity"),48,0,100);
-    }else if(role==2){
-        if(!qmMapAvailable)return 0;
+        k->music=qmMusicEnabled;k->hasMap=qmMapAvailable;
+        if(qmMusicEnabled && k->front!=2){k->song=qmSong;k->learned=gSaveContext.inventory.questItems;}
+        if(qmMapAvailable && k->front!=1){
+            if(m<0 || m>=10)return 0;
+            k->floor=qmMapFloor;k->language=gSaveContext.language;k->mapIndex=m;k->mapRoom=play->interfaceCtx.mapRoomNum;
+            k->mapItems=gSaveContext.inventory.dungeonItems[m];k->mq=ResourceMgr_IsGameMasterQuest();
+            k->visitedRooms=gSaveContext.sceneFlags[m].rooms;k->visitedFloors=gSaveContext.sceneFlags[m].floors;
+            k->treasure=play->actorCtx.flags.chest;
+            k->mapSize=110;
+            k->mapX=160;
+            k->mapY=120;
+            k->mapOpacity=QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.MapOpacity"),48,0,100);
+        }
+    }
+    if(role==2){
+        if(!qmMapAvailable && !qmMusicEnabled)return 0;
         k->iconSize=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.IconSize"),24);
         k->centerSize=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.CenterSize"),32);
         k->gap=CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.Gap"),8);
@@ -753,95 +927,63 @@ static int QM_CanCaptureRear(int role){
     }else if(!QuickMenu_RearItemsSettled())return 0;
     return 1;
 }
-/* Draw the immutable world plus at most one cached rear layer at its
- * original size. Fade via the world-only cache at the midpoint. Never
- * blend two independently sampled scene sizes or draw an unconfirmed copy. */
-static int QM_ShowBlur(PlayState* play,int role,float mix,int alpha){
-    int valid=role>0 && QM_CacheValid(play,role);
-    if(qmMapAvailable){
-        int rearValid=role==1?valid:QM_CacheValid(play,1);
-        qmRearFade=QM_RearMapFadeAt((u32)(QuickMenu_NowMs()-qmAnimStart),rearValid);
-    }
-    if(role==1){
-        /* The cached full map composite is blended against the world-only
-         * cache. No clear map fallback and no per-frame blur regeneration.
-         * Rear opacity is a composition parameter, not a cache key. */
-        int mapAlpha=(int)(255.0f*mix*qmRearFade*QM_AnimSetting(CVAR_ENHANCEMENT("QuickMenu.RearMapOpacity"),48,0,100)/100.0f+0.5f);
-        if(alpha<255)QM_DrawFB(play,gQuickMenuSourceFB,255);
-        QM_DrawFB(play,gQuickMenuCacheFB,alpha);
-        if(valid && mapAlpha>0)QM_DrawFB(play,QM_CacheFB(1),mapAlpha);
-        return role;
-    }
-    if(alpha<255)QM_DrawFB(play,gQuickMenuSourceFB,255);
-    if(valid && mix>=1.0f){QM_DrawFB(play,QM_CacheFB(role),alpha);return role;}
-    QM_DrawFB(play,gQuickMenuCacheFB,alpha);
-    if(valid && mix>0.0f){QM_DrawFB(play,QM_CacheFB(role),(int)(alpha*mix+0.5f));return role;}
-    return role==0 || mix<=0.0f?role:-1;
+/* In-flight composites are refreshed on each interpolated presentation.
+ * The renderer flushes COPYFB before sampling the distinct stage texture.
+ * At rest only the final composite is retained, keyed by its rear content. */
+static void QM_Composite(PlayState* play,int role){
+    Gfx* gfx;
+    QM_DrawFB(play,gQuickMenuSourceFB,255);
+    QuickMenu_DrawRearSnapshot(play,role);
+    OPEN_DISPS(play->state.gfxCtx);
+    gfx=OVERLAY_DISP;
+    gDPPipeSync(gfx++);
+    FB_CopyToFramebuffer(&gfx,0,gQuickMenuStageFB,false,NULL);
+    FB_QuickMenuBlur(&gfx,gQuickMenuStageFB,QM_BlurStrength());
+    OVERLAY_DISP=gfx;
+    CLOSE_DISPS(play->state.gfxCtx);
+    Gfx_SetupDL_39Overlay(play->state.gfxCtx);
 }
-/* All expensive jobs are outside the layer-switch animation. Warm both
- * independent rear caches when possible. Content edits invalidate only
- * their own role; changing focus alone does not change either key. */
-int QuickMenu_DrawBlurBackground(PlayState* play,int role,float mix,int switching){
-    QM_BlurKey world,job;int alpha,build=-1,other;
+static void QM_Background(PlayState* play,int role){
+    QM_BlurKey world,job;int alpha;
     QM_Animate();
-    if(!QM_BuildBlurKey(&world,0,play)){QM_InvalidateBlur();return -1;}
+    if(!QM_BuildBlurKey(&world,0,play)){QM_InvalidateBlur();return;}
     alpha=(int)(255.0f*qmBlurValue+0.5f);
     if(!qmRaw.requested || !QM_KeySame(&qmRaw.key,&world)){
         QM_InvalidateBlur();
         if(qmOpen)QM_CaptureFB(play,gQuickMenuSourceFB,&qmRaw,&world);
-        return -1;
+        return;
     }
     if(!qmRaw.copied){
         if(qmOpen)QM_CaptureFB(play,gQuickMenuSourceFB,&qmRaw,&world);
-        return -1;
+        return;
     }
     if(!QM_CacheValid(play,0)){
-        if(!qmOpen)return -1;
+        if(!qmOpen)return;
         /* Build the world once at full strength. Keep the entry fade by
          * laying the confirmed raw snapshot back over the new result. */
         QM_BuildFB(play,gQuickMenuSourceFB,0,&world);
         if(alpha<255)QM_DrawFB(play,gQuickMenuSourceFB,255-alpha);
-        return -1;
+        return;
     }
-    if(qmStageRole>0){
-        int pending=qmStageRole;
-        if(!QM_BuildBlurKey(&job,pending,play) || !QM_KeySame(&job,&qmStage.key)){
-            qmStageRole=-1;qmStage.requested=qmStage.copied=0;
-        }else if(!switching && qmOpen && qmStage.copied && QM_CanCaptureRear(pending)){
-            /* Sample only after the native renderer completed the previous
-             * frame's capture. The output is not sampled this frame. */
-            QM_BuildFB(play,gQuickMenuStageFB,pending,&job);
-            qmStageRole=-1;qmStage.requested=qmStage.copied=0;
-            if(pending==2 && pending==role && mix>=1.0f && alpha==255)return role;
-            return QM_ShowBlur(play,role,mix,alpha);
+    if(role && QM_BuildBlurKey(&job,role,play)){
+        int still=!qmRing.moving && !qmRing.reflow;
+        int settled=still && QM_CanCaptureRear(role);
+        if(still && QM_CacheValid(play,role)){
+            QM_DrawFB(play,QM_CacheFB(role),255);
+        }else{
+            QM_Composite(play,role);
+            if(settled && qmRearStable==role)QM_CaptureFB(play,QM_CacheFB(role),&qmCaches[role],&job);
         }
-    }
-    if(!switching && qmOpen && role>0 && (alpha==255 || role==1)){
-        if(qmStageRole>0){
-            /* If a render frame was dropped, recapture, never read stale pixels. */
-            if(!qmStage.copied && QM_CanCaptureRear(qmStageRole))build=qmStageRole;
-        }else if(!QM_CacheValid(play,role) && QM_CanCaptureRear(role))build=role;
-        else{
-            other=role==1?2:1;
-            if(!QM_CacheValid(play,other) && QM_CanCaptureRear(other))build=other;
-        }
-    }
-    if(build>0 && QM_BuildBlurKey(&job,build,play)){
-        /* Recompose from the same raw snapshot (not the live interpolated
-         * world, and not the already blurred world). Capture before HUD.
-         * Restore the requested display below so the staging image is hidden. */
-        QM_DrawFB(play,gQuickMenuSourceFB,255);
-        QuickMenu_DrawRearSnapshot(play,build);
-        qmStageRole=build;
-        QM_CaptureFB(play,gQuickMenuStageFB,&qmStage,&job);
-    }
-    return QM_ShowBlur(play,role,mix,alpha);
+        qmRearStable=settled?role:0;
+        qmRearFade=QM_RearMapFadeAt((u32)(QuickMenu_NowMs()-qmAnimStart),1);
+        QM_DrawFB(play,gQuickMenuCacheFB,(int)(255*(1-qmRearFade)+0.5f));
+    }else{qmRearStable=0;QM_DrawFB(play,gQuickMenuCacheFB,255);}
+    if(alpha<255)QM_DrawFB(play,gQuickMenuSourceFB,255-alpha);
 }
-extern void QuickMenu_DrawBackLayer(PlayState* play);
+
 static void QM_BlurScene(PlayState* play){
     QM_Animate();
     if(!qmVisible || play->pauseCtx.state || play->pauseCtx.debugState || R_PAUSE_MENU_MODE!=0){QM_InvalidateBlur();return;}
-    if(qmMapAvailable)QuickMenu_DrawBackLayer(play);
-    else QuickMenu_DrawBlurBackground(play,0,1.0f,0);
+    QM_Background(play,(qmSaving || qmRing.count<=1)?0:(qmMapFocus?2:1));
 }
 

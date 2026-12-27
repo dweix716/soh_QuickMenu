@@ -10,16 +10,24 @@ STUB = r"""
 #include <assert.h>
 #include <math.h>
 #include <stdint.h>
+typedef unsigned char u8;
 typedef uint32_t u32;
+static int music;
+int QuickMenu_MusicFront(void){return music;}
+int QuickMenu_PlayReady(void){return 0;}
 static u32 now;
 u32 QuickMenu_NowMs(void){return now;}
 typedef struct { float unk_1F4; } InterfaceContext;
 typedef struct { struct { int state, debugState; } pauseCtx; } PlayState;
-enum { DO_ACTION_RETURN = 3, DO_ACTION_DECIDE = 6, DO_ACTION_NONE = 10 };
+enum { DO_ACTION_SAVE = 4, DO_ACTION_RETURN = 3, DO_ACTION_DECIDE = 6, DO_ACTION_NONE = 10 };
 static int open, visible, map, available, item=1, session, noUI, wreg=8;
 static float blend;
 int QuickMenu_IsOpen(void){return open;}
 int QuickMenu_IsVisible(void){return visible;}
+static int canSave;
+int QuickMenu_SaveEnabled(void){return canSave;}
+int QuickMenu_MapInFront(void){return map;}
+int QuickMenu_PageReady(void){return map;}
 int QuickMenu_MapFocus(void){return map;}
 int QuickMenu_MapAvailable(void){return available;}
 int QuickMenu_CanConfirm(void){return item>=0 && !map && (!available || blend<0.5f);}
@@ -50,6 +58,7 @@ int main(void) {
     session++; open=visible=1; QM_HudPrepare(&play,1);
     assert(qmHud.phase==1 && qmHud.angle==0);
     assert(QM_HudBTexture(&native)==&names[3]);
+    canSave=1;assert(QM_HudBTexture(&native)==&names[4]);canSave=0;
     for(int i=0;i<3;i++){
         QM_HudPrepare(&play,1);
         assert(qmHud.shown==QM_HUD_GAME);
@@ -58,12 +67,13 @@ int main(void) {
     QM_HudPrepare(&play,1);
     assert(qmHud.phase==2 && qmHud.angle==-15700.0f);
     assert(QM_HudATexture(&native)==&names[6]);
+    music=1;assert(QM_HudATexture(&native)==qmPlayEN);music=0;
     assert(QM_HudAAlpha(255)==255);
     finish(&play);
     assert(qmHud.angle==0 && QM_HudAngle(&ctx)==0);
     available=map=1; blend=1; QM_HudPrepare(&play,1); finish(&play);
-    assert(QM_HudATexture(&native)==&names[6]);
-    assert(QM_HudAAlpha(255)==70 && qmHud.angle==0 && !qmHud.phase);
+    assert(QM_HudATexture(&native)==&names[3]);
+    assert(QM_HudAAlpha(255)==255 && qmHud.angle==0 && !qmHud.phase);
     map=0; QM_HudPrepare(&play,1); finish(&play);
     assert(QM_HudATexture(&native)==&names[6]);
     assert(QM_HudAAlpha(255)==70 && qmHud.angle==0 && !qmHud.phase);

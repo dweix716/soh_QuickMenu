@@ -36,11 +36,11 @@ class QuickMenuRegression(unittest.TestCase):
 
     def test_map_return_discards_early_confirmation_edges(self):
         tick = function(MENU, "QM_Tick")
-        guard = tick.index("if(qmMapAvailable && QuickMenu_MapBlend()>=0.5f)return 1;")
-        self.assertLess(tick.index("BTN_B"), guard)
-        self.assertLess(tick.index("QM_AxisMove("), guard)
+        guard = tick.index("if(!qmReady || QM_Turning())")
+        self.assertLess(guard, tick.index("BTN_B"))
+        self.assertLess(guard, tick.index("QM_AxisMove("))
         self.assertLess(guard, tick.index("QM_Confirm("))
-        self.assertIn("qmLayerBlend<0.5f", function(DRAW, "QuickMenu_Draw"))
+        self.assertIn("QuickMenu_PageReady()", MENU.split("int QuickMenu_CanConfirm(void){",1)[1].split("}",1)[0])
 
     def test_helpers_used_by_draw_and_input(self):
         self.assertIn("QM_EquipmentItem(", function(MENU, "QM_Refresh"))
