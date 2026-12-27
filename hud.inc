@@ -5,7 +5,6 @@ extern int QuickMenu_CanConfirm(void), QuickMenu_Session(void);
 extern u32 QuickMenu_NowMs(void);
 
 extern int QuickMenu_MusicFront(void),QuickMenu_PlayReady(void);
-extern int QuickMenu_PageReady(void),QuickMenu_MapInFront(void);
 enum { QM_HUD_GAME, QM_HUD_DECIDE };
 typedef struct {
     int shown, target, phase, session, showReturn, alpha, confirmable;
@@ -66,7 +65,7 @@ static void QM_HudPrepare(PlayState* play, int fullUi) {
     qmHud.showReturn = open;
     if (open) {
         /* Keep the native angle while changing action and availability. */
-        QM_HudUpdateAlpha(&qmHud, QuickMenu_MusicFront()?QuickMenu_PlayReady():(QuickMenu_MapInFront()?QuickMenu_PageReady():QuickMenu_CanConfirm()), QuickMenu_NowMs());
+        QM_HudUpdateAlpha(&qmHud, QuickMenu_MusicFront()?QuickMenu_PlayReady():QuickMenu_CanConfirm(), QuickMenu_NowMs());
     }
     QM_HudStep(&qmHud, open ? QM_HUD_DECIDE : QM_HUD_GAME, WREG(5));
 }
@@ -84,7 +83,7 @@ static int QM_HudAAlpha(int nativeAlpha) {
 
 static void* QM_HudATexture(void* nativeTexture) {
     if (qmHud.shown == QM_HUD_GAME) return nativeTexture;
-    return Interface_ActionLabelTexture(QuickMenu_MapInFront()?DO_ACTION_RETURN:DO_ACTION_DECIDE, 4);
+    return Interface_ActionLabelTexture(DO_ACTION_DECIDE, 4);
 }
 
 static void* QM_HudBTexture(void* nativeTexture) {

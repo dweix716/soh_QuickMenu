@@ -1,5 +1,5 @@
 from pathlib import Path
-import sys, shutil, subprocess
+import sys, shutil, subprocess, base64, zlib
 root=Path(sys.argv[1]).resolve(); here=Path(__file__).resolve().parent
 changes={}
 # Official upstream has four languages; the CN fork adds LANGUAGE_CHI.
@@ -10,6 +10,18 @@ has_chinese=bool(re.search(r'\bLANGUAGE_CHI\b', language_header))
 geometry=(here/'scroll.inc').read_text(encoding='utf-8')+'\n'
 draw_source=geometry+'#define QM_HAS_CHINESE_TITLES '+str(int(has_chinese))+'\n'+(here/'draw.inc').read_text(encoding='utf-8')
 draw_source=draw_source.replace('/* @PAGES@ */',(here/'pages.inc').read_text(encoding='utf-8'))
+# Embed antialiased IA8 artwork in the game binary. Each 64x64 tile fits
+# one texture load and includes one pixel of padding on every side.
+def score_tiles(name, count):
+    raw=zlib.decompress(base64.b64decode((here/(name+'.ia8.b64')).read_bytes()))
+    if len(raw)!=count*4096:
+        raise ValueError('Invalid score texture: '+name)
+    rows=[','.join(map(str,raw[i:i+64])) for i in range(0,len(raw),64)]
+    return 'static u8 qm'+name.title()+'Tiles[] = {\n'+',\n'.join(rows)+'\n};\n'
+art=score_tiles('clef',12)
+if has_chinese:
+    art+=score_tiles('titles',60)
+draw_source=draw_source.replace('/* @SCORE_ART@ */',art)
 menu_source=(here/'quickmenu.inc').read_text(encoding='utf-8').replace('/* @CAROUSEL@ */',(here/'carousel.inc').read_text(encoding='utf-8'))
 print('QuickMenu title assets: '+('CN (5 languages)' if has_chinese else 'official (4 languages)'))
 def edit(rel, replacements):

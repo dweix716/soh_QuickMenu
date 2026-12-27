@@ -750,7 +750,6 @@ static int QM_Tick(PlayState* play) {
         }
         return 1;
     }
-    if(qmMapFocus && (in->press.button&BTN_A)){QM_DirectPage(1);return 1;}
     if(qmMapFocus){if(QM_RepeatMove(d,QuickMenu_NowMs(),QM_RepeatMs()))QM_MapMove(d);return 1;}
     {
         u32 now=QuickMenu_NowMs();int interval=QM_RepeatMs(),repeat=(d>=0 && d==qmStick);

@@ -90,6 +90,13 @@ int main(void){
 #include <stddef.h>
 typedef struct {float x,y;int alpha;} Vtx;
 typedef int PlayState,Gfx;
+typedef unsigned char u8;
+static u8 qmClefTiles[12*4096];
+#define gDPPipeSync(cmd) ((void)(cmd))
+#define gDPSetTextureFilter(cmd,...) ((void)(cmd))
+#define gDPSetCombineMode(cmd,...) ((void)(cmd))
+#define gDPSetPrimColor(cmd,l,m,r,g,b,a) do { (void)(cmd);assert((a)==179); } while(0)
+#define gDPLoadTextureBlock(cmd,ptr,...) do { (void)(cmd);assert((ptr)==qmClefTiles+(batches-5)*4096); } while(0)
 static Vtx pool[512];
 static size_t used;
 static int batches,count;
@@ -107,7 +114,7 @@ static void verify(Vtx* v,int n){
     }else{
         for(int i=0;i<n;i++){
             if(v[i].x>right)right=v[i].x;
-            assert(v[i].alpha==179);
+            assert(v[i].alpha==255);
         }
     }
     batches++;
@@ -123,7 +130,7 @@ static void verify(Vtx* v,int n){
 int main(void){
     Gfx buf[256];
     QM_DrawStaff(NULL,buf,255);
-    assert(batches>5);
+    assert(batches==17);
     /* Include the cursor's antialiasing fringe. */
     assert(QM_NoteX(0)-21.85f-right>4);
     for(int i=0;i<12;i++){
@@ -134,3 +141,33 @@ int main(void){
 ''')
             subprocess.run(['cc','-std=c11',str(c),'-o',str(c.with_suffix(''))],check=True)
             subprocess.run([str(c.with_suffix(''))],check=True)
+
+    def test_map_ignores_confirm(self):
+        tick=src.split('static int QM_Tick(')[1].split('int QuickMenu_GetCount(')[0]
+        self.assertEqual(tick.count('QM_DirectPage(1)'),1)
+        self.assertIn('if(mapEdge && qmMapAvailable){QM_DirectPage(1)',tick)
+
+    def test_score_art(self):
+        import base64,zlib
+        for name,n in [('clef',12),('titles',60)]:
+            data=zlib.decompress(base64.b64decode((root/(name+'.ia8.b64')).read_bytes()))
+            self.assertEqual(len(data),4096*n)
+            self.assertTrue(any(0<(x&15)<15 for x in data))
+
+    def test_uniform_title_tiles(self):
+        import base64, re, zlib
+        draw=(root/'draw.inc').read_text()
+        offsets=list(map(int,re.search(r'first\[\]=\{([0-9,]+)\}',draw).group(1).split(',')))
+        names='塞尔达摇篮曲 艾波娜之歌 莎莉亚之歌 太阳之歌 时之歌 风雪壮歌 森林小步舞曲 火焰波莱罗舞曲 水中小夜曲 魂之镇魂曲 暗之夜想曲 光之前奏曲'.split()
+        self.assertEqual([b-a for a,b in zip(offsets,offsets[1:])],list(map(len,names)))
+        data=zlib.decompress(base64.b64decode((root/'titles.ia8.b64').read_bytes()))
+        self.assertEqual(len(data),offsets[-1]*4096)
+        for start,end in zip(offsets,offsets[1:]):
+            for i in range(start,end):
+                tile=data[4096*i:4096*(i+1)]
+                self.assertIn(255,tile)
+                self.assertFalse(any(v&15 for v in tile[:64]+tile[-64:]))
+                if i>start:
+                    prev=data[4096*(i-1):4096*i]
+                    for y in range(0,4096,64):
+                        self.assertEqual(prev[y+62:y+64],tile[y:y+2])

@@ -69,8 +69,9 @@ int main(void) {
     finish(&play);
     assert(qmHud.angle==0 && QM_HudAngle(&ctx)==0);
     available=map=1; blend=1; QM_HudPrepare(&play,1); finish(&play);
-    assert(QM_HudATexture(&native)==&names[3]);
-    assert(QM_HudAAlpha(255)==255 && qmHud.angle==0 && !qmHud.phase);
+    assert(QM_HudATexture(&native)==&names[6]);
+    assert(QM_HudBTexture(&native)==&names[3]);
+    assert(QM_HudAAlpha(255)==70 && qmHud.angle==0 && !qmHud.phase);
     map=0; QM_HudPrepare(&play,1); finish(&play);
     assert(QM_HudATexture(&native)==&names[6]);
     assert(QM_HudAAlpha(255)==70 && qmHud.angle==0 && !qmHud.phase);

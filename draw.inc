@@ -956,31 +956,26 @@ static float QM_StaffY(float y){return y*0.24f-51.2f;}
 static float QM_NoteX(int i){return (i%6-2.5f)*38.64f;}
 static float QM_NoteY(int i){return QM_StaffY(94+152*(i/6))-7.47f;}
 
-/* Pairs of cubic edges from the preview clef. Each strip fits in one
- * vertex load and needs no external texture or game asset registration. */
-static Gfx* QM_DrawClef(PlayState* play,Gfx* dl,int alpha){
-    static const short edge[][2][8]={
-        {{38,85,46,26,133,-18,130,47}, {57,83,65,62,100,25,109,45}},
-        {{130,47,127,110,42,185,45,228}, {109,45,120,78,25,172,24,224}},
-        {{45,228,47,265,93,253,92,227}, {24,224,22,287,96,275,107,226}},
-        {{92,227,89,237,67,235,75,214}, {107,226,113,198,85,191,75,214}},
-        {{56,308,131,258,156,150,103,159}, {56,308,83,288,116,251,121,202}},
-        {{103,159,80,163,59,193,64,219}, {121,202,125,153,72,175,64,219}},
-    };
-    enum { STEPS=11, STRIDE=2*(STEPS+1) };
-    Vtx* v=Graph_Alloc(play->state.gfxCtx,ARRAY_COUNT(edge)*STRIDE*sizeof(Vtx));
-    for(int strip=0;strip<ARRAY_COUNT(edge);strip++,v+=STRIDE){
-        for(int n=0;n<=STEPS;n++){
-            float t=(float)n/STEPS,u=1-t;
-            for(int side=0;side<2;side++){
-                const short* p=edge[strip][side];
-                float x=u*u*u*p[0]+3*u*u*t*p[2]+3*u*t*t*p[4]+t*t*t*p[6];
-                float y=u*u*u*p[1]+3*u*u*t*p[3]+3*u*t*t*p[5]+t*t*t*p[7];
-                QM_Vertex(v+2*n+side,QM_StaffX(x-10),QM_StaffY(y*1.045f),0,0,255,223,150,alpha);
-            }
+/* @SCORE_ART@ */
+/* Sample the inner 62 pixels of each tile. Adjacent tiles share the
+ * filtering border and the same edge coordinates, even during scaling. */
+static Gfx* QM_ScoreArt(PlayState* play,Gfx* dl,u8* pixels,int cols,int rows,
+                        float left,float top,float w,float h,int alpha,int gold){
+    Vtx* v=Graph_Alloc(play->state.gfxCtx,cols*rows*4*sizeof(Vtx));
+    gDPPipeSync(dl++);
+    gDPSetTextureFilter(dl++,G_TF_BILERP);
+    gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
+    gDPSetPrimColor(dl++,0,0,255,gold?223:249,gold?150:229,alpha);
+    for(int i=0;i<cols*rows;i++,v+=4){
+        for(int k=0;k<4;k++){
+            int u=(k==1 || k==2),t=k>=2;
+            QM_Vertex(v+k,left+w*(i%cols+u)/cols,top+h*(i/cols+t)/rows,
+                      (1+62*u)*32,(1+62*t)*32,255,255,255,255);
         }
-        gSPVertex(dl++,v,STRIDE,0);
-        for(int k=0;k<2*STEPS;k+=2)gSP1Quadrangle(dl++,k,k+1,k+3,k+2,0);
+        gDPLoadTextureBlock(dl++,pixels+i*4096,G_IM_FMT_IA,G_IM_SIZ_8b,64,64,0,
+            G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
+        gSPVertex(dl++,v,4,0);
+        gSP1Quadrangle(dl++,0,1,2,3,0);
     }
     return dl;
 }
@@ -1013,9 +1008,21 @@ static Gfx* QM_DrawStaff(PlayState* play,Gfx* dl,int pageAlpha){
         for(int j=0;j<k-2;j+=2)gSP1Quadrangle(dl++,j,j+1,j+3,j+2,0);
         gSP1Quadrangle(dl++,k,k+1,k+2,k+3,0);
     }
-    return QM_DrawClef(play,dl,alpha);
+    return QM_ScoreArt(play,dl,qmClefTiles,2,6,QM_StaffX(0),QM_StaffY(0),128*.24f,340*.24f,alpha,1);
 }
 static Gfx* QM_ScoreTitle(PlayState* play,Gfx* dl,int song,int alpha){
+#if QM_HAS_CHINESE_TITLES
+    /* All CN titles use the same baked Noto Sans CJK SC face and outline.
+     * One 64x64 IA8 tile per character, in QuickMenu selection order. */
+    if(gSaveContext.language==LANGUAGE_CHI){
+        static const u8 first[]={0,6,11,16,20,23,27,33,40,45,50,55,60};
+        if(song<0 || song>=12 || alpha<=0)return dl;
+        int count=first[song+1]-first[song];
+        float width=count*15.0f;
+        return QM_ScoreArt(play,dl,qmTitlesTiles+4096*first[song],count,1,
+                           -width*.5f,-78, width,15,alpha,0);
+    }
+#endif
     void* tex=QuickMenu_SongTitle(song);
     if(!tex || alpha<=0)return dl;
     gDPPipeSync(dl++);
@@ -1029,7 +1036,7 @@ static void QM_DrawScore(PlayState* play,int rear,float opacity){
                                 gOcarinaBtnIconCLeftTex,gOcarinaBtnIconCUpTex};
     static const int colors[][3]={{119,230,74},{244,76,40},{78,145,255},{255,172,32},{218,91,213},{255,230,83}};
     int i,j,a=(int)(255*(rear?1.0f:QuickMenu_MapFrontAlpha())*opacity+0.5f),keys[8],n;
-    float x,y,scale=0.90f;
+    float x,y,scale=0.81f;
     Gfx* dl;
     if(!QuickMenu_MusicEnabled() || a<=0)return;
 
