@@ -23,6 +23,19 @@ static MtxF* Matrix_GetCurrent(){return &mat;}
 #include "motion.inc"
 
 static void geometry(){
+    for(int base=16;base<=36;base++){
+        assert(QM_IconScale(base,base)==1.f/16);
+        for(int center=20;center<=48;center++){
+            for(int i=0;i<=100;i++){
+                float size=QM_ScrollSize(i/100.f,base,center);
+                float scale=16*QM_IconScale(size,base);
+                for(int badge : {6,12,16,24}){
+                    int classic=badge<base?badge:base;
+                    assert(fabsf(classic*scale-classic*size/base)<.00002f);
+                }
+            }
+        }
+    }
     for(int size : {16,24,36}) for(int center : {20,32,48}) for(int gap : {4,8,20}){
         assert(QM_ScrollSize(0,size,center)==center);
         assert(QM_ScrollSize(1,size,center)==size);
@@ -50,7 +63,7 @@ static void tick(int session,int axis,unsigned clock,float pos,float v,int targe
         float sz=QM_ScrollSize(fabsf(rel),24,32);
         float d=QM_ScrollDistance(rel,24,32,8);
         mat={};
-        mat.mf[0][0]=mat.mf[1][1]=sz/512;
+        mat.mf[0][0]=mat.mf[1][1]=sz/(16*24);
         mat.mf[2][2]=mat.mf[3][3]=1;
         mat.mf[3][0]=(axis?0:d)-sz/2;
         mat.mf[3][1]=(axis?-d:0)+sz/2;
@@ -69,7 +82,7 @@ static float draw(int axis,float t,double now,float first){
     float x[2],s[2];
     for(int i=0;i<2;i++){
         auto& m=out.count(&icons[i])?out.at(&icons[i]):current[i];
-        s[i]=m.mf[0][0]*512;
+        s[i]=m.mf[0][0]*(16*24);
         x[i]=(axis?-m.mf[3][1]:m.mf[3][0])+s[i]/2;
         assert(fabsf(x[i]-QM_ScrollDistance(first+i,24,32,8))<.0003f);
         assert(fabsf(s[i]-QM_ScrollSize(fabsf(first+i),24,32))<.0001f);
@@ -189,7 +202,10 @@ class V11(unittest.TestCase):
         draw = (ROOT / "draw.inc").read_text(encoding="utf-8")
         icon = draw.split("static void QM_DrawIcon(", 1)[1].split("FrameInterpolation_RecordCloseChild", 1)[0]
         self.assertEqual(icon.count("gSPMatrix("), 1)
-        self.assertIn("QuickMenu_ScrollMode()?32.0f:size", icon)
+        self.assertIn("QM_IconScale(size,baseSize)", icon)
+        self.assertEqual(draw.count("QuickMenu_GetSlot(d,n),x,y,sz,size,"), 2)
+        self.assertIn("QuickMenu_GetSlot(d,j),x,y,size,size,", draw)
+        self.assertIn("QuickMenu_GetCenterSlot(),cx,cy,center,center,", draw)
         self.assertLess(icon.index("Matrix_Scale("), icon.index("AMMO(item)"))
         self.assertLess(icon.index("QM_DrawEquipped("), icon.index("Matrix_Pop()"))
         self.assertIn("#if defined(QUICKMENU_MAP_TRACE)", draw)

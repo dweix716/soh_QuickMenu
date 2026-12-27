@@ -92,7 +92,7 @@ static Mtx* QM_Pose(PlayState* play,int key){
     return dest;
 }
 static float qmItemsOpacity=1.0f;
-static void QM_DrawIcon(PlayState* play,int item,int slot,float px,float py,float size,int alpha,int selected,int equipped,int fade,int id,float equipPulse){
+static void QM_DrawIcon(PlayState* play,int item,int slot,float px,float py,float size,int baseSize,int alpha,int selected,int equipped,int fade,int id,float equipPulse){
     int x=0,y=0;int ammo=-1,k,len=0,digits[4],key=-1,bs=QM_CFG("KeySize",12,8,24);
     float bx,by,drawSize,dot,off,pulse=QuickMenu_GetBindFeedback(slot);
     const char* arrows[]={gOcarinaBtnIconCLeftTex,gOcarinaBtnIconCDownTex,gOcarinaBtnIconCRightTex};
@@ -100,18 +100,17 @@ static void QM_DrawIcon(PlayState* play,int item,int slot,float px,float py,floa
     fade=(int)(fade*qmItemsOpacity+0.5f);
     if(fade<=0)return;
     alpha=alpha*fade/255;
-    /* Scroll badges, digits and equipment marks stay in the icon's
-     * 32-unit canvas. Keep Classic's configured HUD pixel sizes. */
-    float local=QuickMenu_ScrollMode()?32.0f:size;
-    if(bs>local)bs=(int)local;
+    /* Use Classic's actual icon canvas at rest. Only the matrix changes
+     * as a scroll item moves into the center or the floating bubble. */
+    if(bs>baseSize)bs=baseSize;
     /* Stable rank ID allows the engine to interpolate the matrix across
      * original game frames; all overlays share the same translation. */
     FrameInterpolation_RecordOpenChild("QuickMenuIcon",id);
     Matrix_Push();
     Matrix_Translate(px-160.0f-size*0.5f,120.0f-py+size*0.5f,0.0f,MTXMODE_NEW);
-    float scale=size/(16.0f*local);
+    float scale=QM_IconScale(size,baseSize);
     Matrix_Scale(scale,scale,1.0f,MTXMODE_APPLY);
-    size=local;
+    size=(float)baseSize;
     OPEN_DISPS(play->state.gfxCtx);
     gSPMatrix(OVERLAY_DISP++,QM_Pose(play,2*id),G_MTX_MODELVIEW|G_MTX_LOAD);
     gDPSetAlphaCompare(OVERLAY_DISP++,G_AC_NONE);
@@ -160,9 +159,9 @@ static int QM_ArmCapacity(float space,int size,int center,int gap,int limit,int 
 }
 /* Arrow clearance is measured beyond the icon texture in its axial direction.
  * Account for the selected diamond and for animated corner overlays. */
-static float QM_ArrowClearance(int size,int selected,int equipped,float equipPulse,float bindPulse,int ax,int ay){
+static float QM_ArrowClearance(float size,int baseSize,int selected,int equipped,float equipPulse,float bindPulse,int ax,int ay){
     float margin=selected?7.35f:0.0f;
-    float overlayScale=QuickMenu_ScrollMode()?size/32.0f:1.0f;
+    float overlayScale=size/baseSize;
     if(equipped && (ax<0 || ay<0)){
         float base=size*0.25f,rad=base*(1.0f+0.65f*equipPulse)*0.57735027f;
         float ext=(rad+0.9f*overlayScale)*(ay<0?1.0f:0.8660254f)-base*0.25f;
@@ -389,7 +388,7 @@ static void QM_DrawScrollAxis(PlayState* play,int a,int active,QM_Bubble bubble,
             x=cx+bubble.offset*share+(a?0:travel*weight);
             y=cy-bubble.offset*share+(a?travel*weight:0);
             if(QuickMenu_AxisEntry(a,k,&d,&n))
-                QM_DrawIcon(play,QuickMenu_GetItem(d,n),QuickMenu_GetSlot(d,n),x,y,sz,alpha,0,
+                QM_DrawIcon(play,QuickMenu_GetItem(d,n),QuickMenu_GetSlot(d,n),x,y,sz,size,alpha,0,
                     QuickMenu_IsEquipped(d,n),(int)(255*QuickMenu_GetCenterAnimation()),
                     100+d*64+n+(wrap && cycle%2!=0?32:0),QuickMenu_GetEquipFeedback(d,n));
             continue;
@@ -423,7 +422,7 @@ static void QM_DrawScrollAxis(PlayState* play,int a,int active,QM_Bubble bubble,
         fade=(int)(255.0f*opacity*(v*3.0f<1.0f?v*3.0f:1.0f));
         if(fade<=0)continue;
         int id=100+d*64+n+(wrap && cycle%2!=0?32:0);
-        QM_DrawIcon(play,QuickMenu_GetItem(d,n),QuickMenu_GetSlot(d,n),x,y,sz,
+        QM_DrawIcon(play,QuickMenu_GetItem(d,n),QuickMenu_GetSlot(d,n),x,y,sz,size,
             active && dist<0.5f?255:alpha,0,QuickMenu_IsEquipped(d,n),fade,id,QuickMenu_GetEquipFeedback(d,n));
         if(track && v>=1.0f)QuickMenu_RecordSlot(2*id,rel);
         if(dist>0.001f && fabsf(axial)>=edgePos[side]){
@@ -446,7 +445,7 @@ static void QM_DrawScrollAxis(PlayState* play,int a,int active,QM_Bubble bubble,
             continue;
         }
         d=edgeD[side];n=edgeN[side];sz=edgeSize[side];
-        clearance=QM_ArrowClearance(sz,0,QuickMenu_IsEquipped(d,n),QuickMenu_GetEquipFeedback(d,n),QuickMenu_GetBindFeedback(QuickMenu_GetSlot(d,n)),ax,ay);
+        clearance=QM_ArrowClearance(sz,size,0,QuickMenu_IsEquipped(d,n),QuickMenu_GetEquipFeedback(d,n),QuickMenu_GetBindFeedback(QuickMenu_GetSlot(d,n)),ax,ay);
         free=space[side]-at-sz*0.5f-clearance;
         x=cx+ax*at;y=cy+ay*at;
         QM_DrawOverflow(play,dir,0,x,y,sz,clearance,free,offset);
@@ -604,7 +603,7 @@ static void QM_DrawItems(PlayState* play,int rear,float opacity){
             if(x-size*0.5f-QM_ICON_MARGIN<left || x+size*0.5f+QM_ICON_MARGIN>right || y-size*0.5f-QM_ICON_MARGIN<4 || y+size*0.5f+QM_ICON_MARGIN>236)continue;
             fade=(int)(255.0f*opacity*(v*3.0f<1.0f?v*3.0f:1.0f));
             if(fade<=0)continue;
-            QM_DrawIcon(play,QuickMenu_GetItem(d,j),QuickMenu_GetSlot(d,j),x,y,size,alpha,0,QuickMenu_IsEquipped(d,j),fade,500+d*32+j,QuickMenu_GetEquipFeedback(d,j));
+            QM_DrawIcon(play,QuickMenu_GetItem(d,j),QuickMenu_GetSlot(d,j),x,y,size,size,alpha,0,QuickMenu_IsEquipped(d,j),fade,500+d*32+j,QuickMenu_GetEquipFeedback(d,j));
         }
         if(dir==d){float rel=selected-qmClassicWindow[d],target,v;
             if(rel<0)rel=0;if(rel>cap-1)rel=cap-1;
@@ -623,11 +622,11 @@ static void QM_DrawItems(PlayState* play,int rear,float opacity){
             if(hidden){
                 int ax=(d==1?1:d==3?-1:0)*(j?-1:1),ay=(d==2?1:d==0?-1:0)*(j?-1:1);
                 int idx=start+rank,slot=QuickMenu_GetSlot(d,idx);
-                float clearance=QM_ArrowClearance(size,dir==d && selected==idx,QuickMenu_IsEquipped(d,idx),
+                float clearance=QM_ArrowClearance(size,size,dir==d && selected==idx,QuickMenu_IsEquipped(d,idx),
                     QuickMenu_GetEquipFeedback(d,idx),QuickMenu_GetBindFeedback(slot),ax,ay);
                 float free;
                 if(j){
-                    float centerClear=QM_ArrowClearance(center,dir<0,QuickMenu_IsCenterEquipped(),
+                    float centerClear=QM_ArrowClearance(center,center,dir<0,QuickMenu_IsCenterEquipped(),
                         QuickMenu_GetCenterEquipFeedback(),QuickMenu_GetBindFeedback(QuickMenu_GetCenterSlot()),-ax,-ay);
                     free=first-size*0.5f-center*0.5f-clearance-centerClear;
                 }else free=space-off-size*0.5f-clearance;
@@ -635,7 +634,7 @@ static void QM_DrawItems(PlayState* play,int rear,float opacity){
             }
         }
     }
-    QM_DrawIcon(play,QuickMenu_GetCenter(),QuickMenu_GetCenterSlot(),cx,cy,center,255,0,QuickMenu_IsCenterEquipped(),(int)(255.0f*QuickMenu_GetCenterAnimation()),32,QuickMenu_GetCenterEquipFeedback());
+    QM_DrawIcon(play,QuickMenu_GetCenter(),QuickMenu_GetCenterSlot(),cx,cy,center,center,255,0,QuickMenu_IsCenterEquipped(),(int)(255.0f*QuickMenu_GetCenterAnimation()),32,QuickMenu_GetCenterEquipFeedback());
     if(!qmClassicInit){qmCursorX=cursorX;qmCursorY=cursorY;qmCursorSize=cursorSize;qmClassicInit=1;}
     else {qmCursorX=QM_ClassicEase(qmCursorX,cursorX,dt,interval*2.0f);qmCursorY=QM_ClassicEase(qmCursorY,cursorY,dt,interval*2.0f);qmCursorSize=QM_ClassicEase(qmCursorSize,cursorSize,dt,interval*2.0f);}
     if(!qmItemsRear && !QuickMenu_MapFocus())QM_FixedDiamond(play,qmCursorX,qmCursorY,qmCursorSize,(int)(255.0f*QuickMenu_GetCenterAnimation()));

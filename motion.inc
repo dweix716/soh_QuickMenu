@@ -183,7 +183,7 @@ static void QM_PresentScrollAt(std::unordered_map<Mtx*, MtxF>& out, float t, dou
         const float sz=QM_ScrollSize(fabsf(rel),row.size,row.center);
         const float offset=QM_ScrollDistance(rel,row.size,row.center,row.gap);
         MtxF m={};
-        m.mf[0][0]=m.mf[1][1]=sz/512.0f;
+        m.mf[0][0]=m.mf[1][1]=QM_IconScale(sz,row.size);
         m.mf[2][2]=m.mf[3][3]=1.0f;
         m.mf[3][0]=row.cx-160.0f+(row.axis?0.0f:offset)-sz*0.5f;
         m.mf[3][1]=120.0f-row.cy-(row.axis?offset:0.0f)+sz*0.5f;

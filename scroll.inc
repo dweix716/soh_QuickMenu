@@ -1,3 +1,7 @@
+/* Local vertices use 16 units per HUD pixel in both render paths. */
+static float QM_IconScale(float displayedSize, int baseSize) {
+    return displayedSize / (16.0f * baseSize);
+}
 /* Shared C/C++ geometry. Complementary weights keep the gap between
  * neighbours exact, including when the configured center is smaller. */
 static float QM_FocusWeight(float distance) {
