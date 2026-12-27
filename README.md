@@ -2,22 +2,22 @@
 
 [English](#english) | [简体中文](#简体中文)
 
-[![Source v1.1](https://img.shields.io/badge/source-v1.1-16845b)](RELEASE_V1.1.md) [![Release v1.0](https://img.shields.io/badge/release-v1.0-blue)](https://github.com/dweix716/soh_QuickMenu/releases/tag/v1.0) ![Platform](https://img.shields.io/badge/platform-Windows%20x64-blue)
+[![Source v1.1](https://img.shields.io/badge/source-v1.1-16845b)](RELEASE_V1.1.md) [![Release v1.1](https://img.shields.io/badge/release-v1.1-blue)](https://github.com/dweix716/soh_QuickMenu/releases/tag/v1.1) ![Platform](https://img.shields.io/badge/platform-Windows%20x64-blue)
 
 An in-game quick menu for Ocarina of Time on PC. Quickly select items and equipment, assign shortcuts and browse dungeon maps.
 
 《塞尔达传说：时之笛》PC 版快捷菜单 MOD，支持快速切换道具及装备、绑定快捷键和查看地牢地图。
 
-**[V1.1 source / V1.1 源码](RELEASE_V1.1.md)** · [Build from main / 从 main 编译](https://github.com/dweix716/soh_QuickMenu/actions)
+**[V1.1 release notes / V1.1 更新说明](RELEASE_V1.1.md)** · [Build from main / 从 main 编译](https://github.com/dweix716/soh_QuickMenu/actions)
 
-## V1.0 Windows downloads / V1.0 Windows 下载
+## V1.1 Windows downloads / V1.1 Windows 下载
 
 | Edition / 版本 | Required game / 对应游戏版本 | Windows x64 |
 | --- | --- | --- |
-| English | [Dewey Charlie 9.3.2](https://github.com/HarbourMasters/Shipwright/releases/tag/9.3.2) | [Download EN](https://github.com/dweix716/soh_QuickMenu/releases/download/v1.0/soh_QuickMenu_V1.0_EN_9.3.2_Windows_x64.zip) |
-| 简体中文 | [Shipwright-CN 9.2.3-cn-rc2](https://github.com/wonderfulnx/Shipwright-CN/releases/tag/9.2.3-cn-rc2) | [下载中文版](https://github.com/dweix716/soh_QuickMenu/releases/download/v1.0/soh_QuickMenu_V1.0_CN_Windows_x64.zip) |
+| English | [Dewey Charlie 9.3.2](https://github.com/HarbourMasters/Shipwright/releases/tag/9.3.2) | [Download EN](https://github.com/dweix716/soh_QuickMenu/releases/download/v1.1/soh_QuickMenu_V1.1_EN_9.3.2_Windows_x64.zip) |
+| 简体中文 | [Shipwright-CN 9.2.3-cn-rc2](https://github.com/wonderfulnx/Shipwright-CN/releases/tag/9.2.3-cn-rc2) | [下载中文版](https://github.com/dweix716/soh_QuickMenu/releases/download/v1.1/soh_QuickMenu_V1.1_CN_Windows_x64.zip) |
 
-[V1.0 Release / 正式发布](https://github.com/dweix716/soh_QuickMenu/releases/tag/v1.0) · [Full changelog / 完整更新说明](RELEASE_V1.0.md) · [All releases / 历史版本](https://github.com/dweix716/soh_QuickMenu/releases)
+[V1.1 Release / 正式发布](https://github.com/dweix716/soh_QuickMenu/releases/tag/v1.1) · [Full changelog / 完整更新说明](RELEASE_V1.1.md) · [All releases / 历史版本](https://github.com/dweix716/soh_QuickMenu/releases)
 
 ## Screenshots / 实机截图
 
