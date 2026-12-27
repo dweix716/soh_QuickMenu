@@ -147,27 +147,38 @@ int main(void){
         self.assertEqual(tick.count('QM_DirectPage(1)'),1)
         self.assertIn('if(mapEdge && qmMapAvailable){QM_DirectPage(1)',tick)
 
-    def test_score_art(self):
+    def test_clef_art(self):
         import base64,zlib
-        for name,n in [('clef',12),('titles',60)]:
-            data=zlib.decompress(base64.b64decode((root/(name+'.ia8.b64')).read_bytes()))
-            self.assertEqual(len(data),4096*n)
-            self.assertTrue(any(0<(x&15)<15 for x in data))
+        data=zlib.decompress(base64.b64decode((root/'clef.ia8.b64').read_bytes()))
+        self.assertEqual(len(data),4096*12)
+        self.assertTrue(any(0<(x&15)<15 for x in data))
 
-    def test_uniform_title_tiles(self):
-        import base64, re, zlib
+    def test_native_score_titles(self):
         draw=(root/'draw.inc').read_text()
-        offsets=list(map(int,re.search(r'first\[\]=\{([0-9,]+)\}',draw).group(1).split(',')))
-        names='塞尔达摇篮曲 艾波娜之歌 莎莉亚之歌 太阳之歌 时之歌 风雪壮歌 森林小步舞曲 火焰波莱罗舞曲 水中小夜曲 魂之镇魂曲 暗之夜想曲 光之前奏曲'.split()
-        self.assertEqual([b-a for a,b in zip(offsets,offsets[1:])],list(map(len,names)))
-        data=zlib.decompress(base64.b64decode((root/'titles.ia8.b64').read_bytes()))
-        self.assertEqual(len(data),offsets[-1]*4096)
-        for start,end in zip(offsets,offsets[1:]):
-            for i in range(start,end):
-                tile=data[4096*i:4096*(i+1)]
-                self.assertIn(255,tile)
-                self.assertFalse(any(v&15 for v in tile[:64]+tile[-64:]))
-                if i>start:
-                    prev=data[4096*(i-1):4096*i]
-                    for y in range(0,4096,64):
-                        self.assertEqual(prev[y+62:y+64],tile[y:y+2])
+        body=draw.split('static Gfx* QM_ScoreTitle(')[1].split('static void QM_DrawScore(')[0]
+        self.assertIn('QuickMenu_SongTitle(song)',body)
+        self.assertNotIn('LANGUAGE_CHI',body)
+        self.assertNotIn('QM_ScoreArt',body)
+        lookup=(root/'apply.py').read_text().split("score_title = r'''")[1].split("'''")[0]
+        with tempfile.TemporaryDirectory() as d:
+            c=Path(d)/'lookup.c'
+            c.write_text(r'''
+#include <assert.h>
+#include <stddef.h>
+#define ARRAY_COUNT(a) (sizeof(a)/sizeof(*(a)))
+static struct {int language;} gSaveContext;
+static void* iconNameTextures[123*LANGS];
+''' + lookup + r'''
+int main(void){
+    int ids[]={96,97,98,99,100,101,90,91,92,93,94,95};
+    for(int i=0;i<123*LANGS;i++)iconNameTextures[i]=&iconNameTextures[i];
+    for(int l=0;l<LANGS;l++){
+        gSaveContext.language=l;
+        for(int i=0;i<12;i++)assert(QuickMenu_SongTitle(i)==iconNameTextures[123*l+ids[i]]);
+    }
+    assert(!QuickMenu_SongTitle(-1) && !QuickMenu_SongTitle(12));
+}
+''')
+            for langs in (4,5):
+                subprocess.run(['cc','-std=c11',f'-DLANGS={langs}',str(c),'-o',str(c.with_suffix(''))],check=True)
+                subprocess.run([str(c.with_suffix(''))],check=True)

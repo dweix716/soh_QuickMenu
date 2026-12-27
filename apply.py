@@ -19,8 +19,6 @@ def score_tiles(name, count):
     rows=[','.join(map(str,raw[i:i+64])) for i in range(0,len(raw),64)]
     return 'static u8 qm'+name.title()+'Tiles[] = {\n'+',\n'.join(rows)+'\n};\n'
 art=score_tiles('clef',12)
-if has_chinese:
-    art+=score_tiles('titles',60)
 draw_source=draw_source.replace('/* @SCORE_ART@ */',art)
 menu_source=(here/'quickmenu.inc').read_text(encoding='utf-8').replace('/* @CAROUSEL@ */',(here/'carousel.inc').read_text(encoding='utf-8'))
 print('QuickMenu title assets: '+('CN (5 languages)' if has_chinese else 'official (4 languages)'))

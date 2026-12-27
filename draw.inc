@@ -960,12 +960,12 @@ static float QM_NoteY(int i){return QM_StaffY(94+152*(i/6))-7.47f;}
 /* Sample the inner 62 pixels of each tile. Adjacent tiles share the
  * filtering border and the same edge coordinates, even during scaling. */
 static Gfx* QM_ScoreArt(PlayState* play,Gfx* dl,u8* pixels,int cols,int rows,
-                        float left,float top,float w,float h,int alpha,int gold){
+                        float left,float top,float w,float h,int alpha){
     Vtx* v=Graph_Alloc(play->state.gfxCtx,cols*rows*4*sizeof(Vtx));
     gDPPipeSync(dl++);
     gDPSetTextureFilter(dl++,G_TF_BILERP);
     gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
-    gDPSetPrimColor(dl++,0,0,255,gold?223:249,gold?150:229,alpha);
+    gDPSetPrimColor(dl++,0,0,255,223,150,alpha);
     for(int i=0;i<cols*rows;i++,v+=4){
         for(int k=0;k<4;k++){
             int u=(k==1 || k==2),t=k>=2;
@@ -1008,26 +1008,14 @@ static Gfx* QM_DrawStaff(PlayState* play,Gfx* dl,int pageAlpha){
         for(int j=0;j<k-2;j+=2)gSP1Quadrangle(dl++,j,j+1,j+3,j+2,0);
         gSP1Quadrangle(dl++,k,k+1,k+2,k+3,0);
     }
-    return QM_ScoreArt(play,dl,qmClefTiles,2,6,QM_StaffX(0),QM_StaffY(0),128*.24f,340*.24f,alpha,1);
+    return QM_ScoreArt(play,dl,qmClefTiles,2,6,QM_StaffX(0),QM_StaffY(0),128*.24f,340*.24f,alpha);
 }
 static Gfx* QM_ScoreTitle(PlayState* play,Gfx* dl,int song,int alpha){
-#if QM_HAS_CHINESE_TITLES
-    /* All CN titles use the same baked Noto Sans CJK SC face and outline.
-     * One 64x64 IA8 tile per character, in QuickMenu selection order. */
-    if(gSaveContext.language==LANGUAGE_CHI){
-        static const u8 first[]={0,6,11,16,20,23,27,33,40,45,50,55,60};
-        if(song<0 || song>=12 || alpha<=0)return dl;
-        int count=first[song+1]-first[song];
-        float width=count*15.0f;
-        return QM_ScoreArt(play,dl,qmTitlesTiles+4096*first[song],count,1,
-                           -width*.5f,-78, width,15,alpha,0);
-    }
-#endif
     void* tex=QuickMenu_SongTitle(song);
     if(!tex || alpha<=0)return dl;
     gDPPipeSync(dl++);
     gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
-    gDPSetPrimColor(dl++,0,0,255,249,229,alpha);
+    gDPSetPrimColor(dl++,0,0,255,255,255,alpha);
     gDPLoadTextureBlock_4b(dl++,tex,G_IM_FMT_IA,128,16,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
     return QM_Quad(play,dl,-60,-78,120,15,128,16);
 }
