@@ -64,7 +64,7 @@ int main(void) {
     QM_HudPrepare(&play,1);
     assert(qmHud.phase==2 && qmHud.angle==-15700.0f);
     assert(QM_HudATexture(&native)==&names[6]);
-    music=1;assert(QM_HudATexture(&native)==qmPlayEN);music=0;
+    music=1;assert(QM_HudATexture(&native)==&names[6]);music=0;
     assert(QM_HudAAlpha(255)==255);
     finish(&play);
     assert(qmHud.angle==0 && QM_HudAngle(&ctx)==0);

@@ -22,7 +22,8 @@ static int qmOpen=1,qmReady=1,qmMapFocus=1,learn=1;
 static int gOcarinaSongItemMap[12]={[6]=8},instrument,started;
 static struct {int numButtons,buttonsIndex[8];} gOcarinaSongButtons[12];
 static OcarinaStaff out,player;
-#define CHECK_QUEST_ITEM(x) (learn && (x)>=0)
+static unsigned mask=4095;
+#define CHECK_QUEST_ITEM(x) (learn && (mask & (1u << (((x)-6+6)%12))))
 #define VREG(i) 64
 enum {QUEST_SONG_MINUET=6,BTN_B=1,BTN_START=2,NA_SE_SY_OCARINA_ERROR,NA_SE_SY_TRE_BOX_APPEAR,NA_SE_SY_CURSOR};
 typedef unsigned u32;
@@ -39,6 +40,23 @@ OcarinaStaff* AudioOcarina_GetPlayingStaff(void){return &player;}
 ''' + src[src.index('static int qmMusicEnabled'):src.index('static void QM_FocusTarget(')] + r'''
 int main(void){
     Input in={{3}};int keys[8];
+    for(mask=0;mask<4096;mask++){
+        int first=QM_FirstSong();
+        assert((first<0)==(mask==0));
+        if(!mask)continue;
+        assert(mask & (1u<<first));
+        for(int song=0;song<12;song++)if(mask & (1u<<song)){
+            for(int d=0;d<4;d++){
+                qmSong=song;QM_SongMove(d);
+                assert(qmSong>=0 && qmSong<12 && (mask & (1u<<qmSong)));
+            }
+        }
+    }
+    mask=(1u<<2)|(1u<<5)|(1u<<10);
+    qmSong=2;QM_SongMove(1);assert(qmSong==5);
+    QM_SongMove(2);assert(qmSong==10);
+    QM_SongMove(0);assert(qmSong==5);
+    mask=4095;qmSong=0;
     qmScore=1;assert(QuickMenu_PlayReady());learn=0;assert(!QuickMenu_PlayReady());learn=1;
     gOcarinaSongButtons[8].numButtons=8;
     qmPhase=QM_LEAD;qmTimer=10;

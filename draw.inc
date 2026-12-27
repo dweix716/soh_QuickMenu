@@ -945,6 +945,18 @@ static void QM_MapTrace(const char* stage,int m,int f,int lang,int idx,int rear)
 extern int QuickMenu_MusicEnabled(void),QuickMenu_MusicFront(void),QuickMenu_Song(void);
 extern int QuickMenu_SongWidth(void),QuickMenu_KeyAlpha(int i);
 extern int QuickMenu_Learned(int i),QuickMenu_SongKeys(int* keys);
+extern void* QuickMenu_SongTitle(int song);
+extern int QuickMenu_SongPlaying(void);
+extern float QuickMenu_KeyScale(int i);
+static Gfx* QM_ScoreTitle(PlayState* play,Gfx* dl,int song,int alpha){
+    void* tex=QuickMenu_SongTitle(song);
+    if(!tex || alpha<=0)return dl;
+    gDPPipeSync(dl++);
+    gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
+    gDPSetPrimColor(dl++,0,0,255,249,229,alpha);
+    gDPLoadTextureBlock_4b(dl++,tex,G_IM_FMT_IA,128,16,0,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMIRROR|G_TX_CLAMP,G_TX_NOMASK,G_TX_NOMASK,G_TX_NOLOD,G_TX_NOLOD);
+    return QM_Quad(play,dl,-48,-61,96,12,128,16);
+}
 static void QM_DrawScore(PlayState* play,int rear,float opacity){
     static const void* icons[]={gOcarinaBtnIconATex,gOcarinaBtnIconCDownTex,gOcarinaBtnIconCRightTex,
                                 gOcarinaBtnIconCLeftTex,gOcarinaBtnIconCUpTex};
@@ -961,27 +973,50 @@ static void QM_DrawScore(PlayState* play,int rear,float opacity){
     OPEN_DISPS(play->state.gfxCtx);dl=OVERLAY_DISP;
     gSPMatrix(dl++,MATRIX_NEWMTX(play->state.gfxCtx),G_MTX_MODELVIEW|G_MTX_LOAD);
     gDPSetAlphaCompare(dl++,G_AC_NONE);gDPSetTextureLUT(dl++,G_TT_NONE);
-    /* Transparent score page: no backing rectangle. */
+    static int current=-1,previous=-1,session=-1;
+    static u32 changed;
+    int song=QuickMenu_Song();
+    float mix=1.0f;
+    if(!rear){
+        u32 now=QuickMenu_NowMs();
+        if(session!=QuickMenu_Session() || current<0 || !QuickMenu_Learned(current)){
+            session=QuickMenu_Session();current=song;previous=-1;
+        }else if(current!=song){
+            previous=current;current=song;changed=now;
+        }
+        if(previous>=0 && QuickMenu_Learned(previous)){
+            mix=(float)(u32)(now-changed)/155.0f;
+            if(mix>=1){mix=1;previous=-1;}
+            else mix=mix*mix*(3-2*mix);
+        }
+        if(mix<1)dl=QM_ScoreTitle(play,dl,previous,(int)(a*(1-mix)));
+        dl=QM_ScoreTitle(play,dl,song,(int)(a*mix));
+        OVERLAY_DISP=dl;
+        QM_DrawDiamond(play,(song%6-2.5f)*20.4f,-24+22.88f*(song/6),10,a);
+        dl=OVERLAY_DISP;
+    }
     for(i=0;i<12;i++){
-        int active=!rear && i==QuickMenu_Song();
-        int alpha=QuickMenu_Learned(i)?a:a/6;
+        if(!QuickMenu_Learned(i))continue;
+        float focus=rear?0:(i==song?mix:(i==previous?1-mix:0));
+        int alpha=(!rear && QuickMenu_SongPlaying() && i!=song)?a*34/100:a;
         const int* rgb=colors[i%6];
-        float size=active?15:12;
-        x=-60+24*(i%6);y=-30+26*(i/6);
-        if(active)dl=QM_MapCursor(play,dl,x-12,y-12,24,24,a);
+        float size=10.8f*(1+.26f*focus);
+        float light=rear?1.0f:.84f+.16f*focus;
+        x=(i%6-2.5f)*20.4f;y=-24+22.88f*(i/6);
         gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
-        gDPSetPrimColor(dl++,0,0,i<6?235:rgb[0],i<6?235:rgb[1],i<6?235:rgb[2],alpha);
+        gDPSetPrimColor(dl++,0,0,(int)((i<6?235:rgb[0])*light),(int)((i<6?235:rgb[1])*light),(int)((i<6?235:rgb[2])*light),alpha);
         dl=QM_IA8(play,dl,(void*)gSongNoteTex,16,24,x-size/2,y-size*0.75f,size,size*1.5f);
     }
     n=QuickMenu_SongKeys(keys);
     for(i=0;i<n;i++){
         j=keys[i];
         if(j<0 || j>=5)continue;
-        x=(i-(QuickMenu_SongWidth()-1)*0.5f)*17;
+        x=(i-(QuickMenu_SongWidth()-1)*0.5f)*15.5f;
 
         gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
         gDPSetPrimColor(dl++,0,0,j?255:64,j?225:140,j?48:255,a*QuickMenu_KeyAlpha(i)/255);
-        dl=QM_IA8(play,dl,(void*)icons[j],16,16,x-7.5f,18,15,15);
+        float side=12.0f*QuickMenu_KeyScale(i);
+        dl=QM_IA8(play,dl,(void*)icons[j],16,16,x-side/2,27-side/2,side,side);
     }
     OVERLAY_DISP=dl;CLOSE_DISPS(play->state.gfxCtx);
     Matrix_Pop();FrameInterpolation_RecordCloseChild();Gfx_SetupDL_39Overlay(play->state.gfxCtx);

@@ -20,6 +20,21 @@ static void QM_DrawFaces(PlayState* play,int rear){
 }
 void QuickMenu_DrawRearSnapshot(PlayState* play,int role){
     (void)role;
+    /* Shade only the captured world, before compositing the two rear pages. */
+    if(QuickMenu_MusicFront()){
+        int alpha=(int)(42*QuickMenu_PageTransition());
+        float left=OTRGetRectDimensionFromLeftEdge(0)-160.0f;
+        float right=OTRGetRectDimensionFromRightEdge(320)-160.0f;
+        func_8008A994(&play->interfaceCtx);
+        Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+        Matrix_Push();Matrix_Scale(1.0f/16,1.0f/16,1,MTXMODE_NEW);
+        OPEN_DISPS(play->state.gfxCtx);
+        gSPMatrix(OVERLAY_DISP++,MATRIX_NEWMTX(play->state.gfxCtx),G_MTX_MODELVIEW|G_MTX_LOAD);
+        OVERLAY_DISP=QM_MapSolid(play,OVERLAY_DISP,left,-120,right-left,240,0,7,19,alpha);
+        CLOSE_DISPS(play->state.gfxCtx);
+        Matrix_Pop();
+        Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+    }
     QM_DrawFaces(play,1);
 }
 

@@ -550,6 +550,15 @@ int QuickMenu_PlayReady(void){
            QuickMenu_PageReady() && QuickMenu_Learned(qmSong);
 }
 static int qmKeyAlpha[8];
+static u32 qmKeyTime[8];
+int QuickMenu_SongPlaying(void){return qmPhase!=QM_IDLE;}
+float QuickMenu_KeyScale(int i){
+    if(qmPhase!=QM_LISTEN)return 1.0f;
+    u32 age=QuickMenu_NowMs()-qmKeyTime[i];
+    if(age<120)return .78f+.38f*age/120.0f;
+    if(age<360)return 1.16f-.16f*(age-120)/240.0f;
+    return 1.0f;
+}
 int QuickMenu_SongWidth(void){
     int n=gOcarinaSongButtons[QM_AudioIndex()].numButtons;
     return n>8?8:n;
@@ -580,8 +589,10 @@ static void QM_ReadStaff(OcarinaStaff* staff){
         int s=QM_AudioIndex();
         if(qmPlayed>=gOcarinaSongButtons[s].numButtons)return;
         qmButtons[qmPlayed]=gOcarinaSongButtons[s].buttonsIndex[qmPlayed];
+        qmKeyTime[qmPlayed]=QuickMenu_NowMs()-360u;
         qmPlayed++;
     }
+    qmKeyTime[qmPlayed]=QuickMenu_NowMs();
     qmButtons[qmPlayed++]=btn;
 }
 static u32 qmSongStart;
@@ -612,10 +623,30 @@ static int QM_SongTick(void){
     }
     return 0;
 }
+static int QM_FirstSong(void){
+    for(int i=0;i<12;i++)if(QuickMenu_Learned(i))return i;
+    return -1;
+}
 static void QM_SongMove(int d){
-    int old=qmSong;
-    if(d==0 || d==2)qmSong=(qmSong+6)%12;
-    else qmSong=qmSong/6*6+(qmSong+(d==1?1:5))%6;
+    int old=qmSong,row=old/6,col=old%6;
+    if(d==0 || d==2){
+        int best=6;
+        for(int i=6*(1-row);i<6*(2-row);i++){
+            int dist=i%6-col;
+            if(dist<0)dist=-dist;
+            if(dist<best && QuickMenu_Learned(i)){qmSong=i;best=dist;}
+        }
+    }else{
+        int step=d==1?1:-1;
+        for(int i=1;i<6;i++){
+            int next=row*6+(col+step*i+6)%6;
+            if(QuickMenu_Learned(next)){qmSong=next;break;}
+        }
+        if(qmSong==old)for(int i=1;i<12;i++){
+            int next=(old+step*i+12)%12;
+            if(QuickMenu_Learned(next)){qmSong=next;break;}
+        }
+    }
     if(old!=qmSong)QM_Sound(NA_SE_SY_CURSOR);
 }
 static void QM_FocusTarget(void){
@@ -645,6 +676,12 @@ static int QM_Tick(PlayState* play) {
     Input* in=&play->state.input[0];Player* p=GET_PLAYER(play);qmPreviousR3=r3;qmPreviousMap=map;
     qmPrevSelect=sel;
     int hasMap=QM_MapSupported(play),music=!!CVarGetInteger(CVAR_ENHANCEMENT("QuickMenu.Music"),1);
+    int firstSong=music?QM_FirstSong():-1;
+    music=firstSong>=0;
+    if(music && !QuickMenu_Learned(qmSong)){
+        QM_StopSong();
+        qmSong=firstSong;
+    }
     if(!qmRing.count || qmMapAvailable!=hasMap || qmMusicEnabled!=music){
         int entering=hasMap && !qmMapAvailable;
         qmMapAvailable=hasMap;qmMusicEnabled=music;

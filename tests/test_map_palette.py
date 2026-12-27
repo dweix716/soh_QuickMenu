@@ -19,7 +19,7 @@ class MapPaletteContract(unittest.TestCase):
         self.assertIn("if(f==VREG(30)", SOURCE)
         self.assertIn("palette[2*k]==2 && palette[2*k+1]==0xBF", SOURCE)
     def test_background_and_rear_preserved(self):
-        self.assertIn('98,87,10,16,22,a*QM_CFG("MapOpacity",48,0,100)/100', SOURCE)
+        self.assertIn('98,87,10,16,22,a*48/100', SOURCE)
         self.assertIn("palette=rear?qmRearPalette:qmPulsePalettes[qmPulseIndex];", SOURCE)
 
 if __name__ == "__main__":
