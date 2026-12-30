@@ -132,10 +132,14 @@ int main(void){
     QM_DrawStaff(NULL,buf,255);
     assert(batches==17);
     /* Include the cursor's antialiasing fringe. */
-    assert(QM_NoteX(0)-21.85f-right>4);
+    float radius=18*.5f+6+1.35f;
+    assert(fabsf(QM_StaffX(1260)-QM_StaffX(0)-302.4f*.75f)<.001f);
+    assert(QM_NoteX(0)-radius-right>4);
+    assert(QM_NoteX(5)+radius<QM_StaffX(1218));
+    assert(QM_NoteX(1)-QM_NoteX(0)>radius+15*.63f);
     for(int i=0;i<12;i++){
         float line=i<6?-28.64f:7.84f;
-        assert(fabsf(QM_NoteY(i)+7.47f-line)<.001f);
+        assert(fabsf(QM_NoteY(i)+7.47f*.75f-line)<.001f);
     }
 }
 ''')

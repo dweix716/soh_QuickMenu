@@ -951,10 +951,11 @@ extern float QuickMenu_KeyScale(int i);
 /* 1600x900 reference layout, in the same 240-high HUD space as the item page.
  * The staff artwork is inset to 90% within that layout. The page itself
  * scales once more as a unit, including the title, cursor and playback row. */
-static float QM_StaffX(float x){return (x-640.0f)*0.24f;}
+/* Shorten the staff horizontally while preserving line spacing and clef aspect. */
+static float QM_StaffX(float x){return (x-640.0f)*0.24f*0.75f;}
 static float QM_StaffY(float y){return y*0.24f-51.2f;}
-static float QM_NoteX(int i){return (i%6-2.5f)*38.64f;}
-static float QM_NoteY(int i){return QM_StaffY(94+152*(i/6))-7.47f;}
+static float QM_NoteX(int i){return 10.0f+(i%6-2.5f)*38.64f*0.75f;}
+static float QM_NoteY(int i){return QM_StaffY(94+152*(i/6))-7.47f*0.75f;}
 
 /* @SCORE_ART@ */
 /* Sample the inner 62 pixels of each tile. Adjacent tiles share the
@@ -1055,7 +1056,7 @@ static void QM_DrawScore(PlayState* play,int rear,float opacity){
         if(mix<1)dl=QM_ScoreTitle(play,dl,previous,(int)(a*(1-mix)));
         dl=QM_ScoreTitle(play,dl,song,(int)(a*mix));
         OVERLAY_DISP=dl;
-        QM_DrawDiamond(play,QM_NoteX(song),QM_NoteY(song),29,a);
+        QM_DrawDiamond(play,QM_NoteX(song),QM_NoteY(song),18,a);
         dl=OVERLAY_DISP;
     }
     for(i=0;i<12;i++){
@@ -1063,11 +1064,11 @@ static void QM_DrawScore(PlayState* play,int rear,float opacity){
         float focus=rear?0:(i==song?mix:(i==previous?1-mix:0));
         int alpha=(!rear && QuickMenu_SongPlaying() && i!=song)?a*34/100:a;
         const int* rgb=colors[i%6];
-        float size=20.0f*(1+.26f*focus);
+        float size=15.0f*(1+.26f*focus);
         float height=size*(172.0f/135.0f);
         float light=rear?1.0f:.84f+.16f*focus;
         /* Anchor the note head to line four or two while it grows. */
-        x=QM_NoteX(i);y=QM_NoteY(i)-1.87f*focus;
+        x=QM_NoteX(i);y=QM_NoteY(i)-1.87f*0.75f*focus;
         gDPPipeSync(dl++);gDPSetCombineMode(dl++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
         gDPSetPrimColor(dl++,0,0,(int)((i<6?235:rgb[0])*light),(int)((i<6?235:rgb[1])*light),(int)((i<6?235:rgb[2])*light),alpha);
         dl=QM_IA8(play,dl,(void*)gSongNoteTex,16,24,x-size/2,y-height/2,size,height);
