@@ -4,11 +4,9 @@
 
 [![Source v1.8](https://img.shields.io/badge/source-v1.8-16845b)](#controls--操作) [![Release v1.8](https://img.shields.io/badge/release-v1.8-blue)](https://github.com/dweix716/soh_QuickMenu/releases/tag/v1.8) ![Platform](https://img.shields.io/badge/platform-Windows%20x64-blue)
 
-An in-game quick menu for Ocarina of Time on PC. Quickly select items and equipment, assign shortcuts and browse dungeon maps.
+An in-game quick menu for Ocarina of Time on PC. Quickly select items and equipment, assign shortcuts, browse dungeon maps and play learned ocarina songs.
 
-《塞尔达传说：时之笛》PC 版快捷菜单 MOD，支持快速切换道具及装备、绑定快捷键和查看地牢地图。
-
-**[V1.8 release notes / V1.8 更新说明](RELEASE_V1.8.md)**
+《塞尔达传说：时之笛》PC 版快捷菜单 MOD，支持快速切换道具及装备、绑定快捷键、查看地牢地图和播放已学会的陶笛曲目。
 
 ## V1.8 Windows downloads / V1.8 Windows 下载
 
@@ -23,8 +21,7 @@ An in-game quick menu for Ocarina of Time on PC. Quickly select items and equipm
 
 <a href="https://github.com/user-attachments/assets/71aa61bd-2681-471d-b1d2-7d589bdd9d11"><img src="https://github.com/user-attachments/assets/71aa61bd-2681-471d-b1d2-7d589bdd9d11" width="49%" alt="QuickMenu screenshot 1" /></a>
 <a href="https://github.com/user-attachments/assets/4f7fa5f0-48f8-4894-b64f-a065022b5461"><img src="https://github.com/user-attachments/assets/4f7fa5f0-48f8-4894-b64f-a065022b5461" width="49%" alt="QuickMenu screenshot 2" /></a>
-<a href="docs/screenshots/1.0-1.webp"><img src="docs/screenshots/1.0-1.webp" width="49%" alt="QuickMenu V1.0 screenshot 3" /></a>
-<a href="https://github.com/user-attachments/assets/28342d67-7b11-4eeb-9349-946ae3c8bbf2"><img src="https://github.com/user-attachments/assets/28342d67-7b11-4eeb-9349-946ae3c8bbf2" width="49%" alt="QuickMenu screenshot 4" /></a>
+<a href="https://github.com/user-attachments/assets/28342d67-7b11-4eeb-9349-946ae3c8bbf2"><img src="https://github.com/user-attachments/assets/28342d67-7b11-4eeb-9349-946ae3c8bbf2" width="49%" alt="QuickMenu screenshot 3" /></a>
 
 ## English
 
@@ -33,6 +30,7 @@ An in-game quick menu for Ocarina of Time on PC. Quickly select items and equipm
 - Classic Cross and Center Scroll layouts with customizable icons, spacing and bindings.
 - Quick item and equipment selection, shortcut assignment and quantity indicators.
 - Native-style dungeon maps with floor navigation, room highlights, and adjustable opacity and background blur.
+- Sheet music and playback for learned songs, plus HUD counters for Gold Skulltula Tokens and Pieces of Heart.
 
 ### Installation
 
@@ -47,6 +45,7 @@ An in-game quick menu for Ocarina of Time on PC. Quickly select items and equipm
 - 经典十字与中心滚动布局，支持自定义图标、间距和按键。
 - 快速切换道具及装备、绑定快捷键、显示道具数量。
 - 原版风格地牢地图，支持楼层切换、当前区域高亮、透明度及背景虚化调节。
+- 查看乐谱、播放已学曲目，在 HUD 上查看黄金骷髅和心之碎片的收集进度。
 
 ### 安装
 
@@ -81,50 +80,6 @@ An in-game quick menu for Ocarina of Time on PC. Quickly select items and equipm
 2. **三页面切换系统**，快捷菜单调整为以道具菜单为主、地牢地图与乐谱菜单为辅的三页面模式。
 3. **操作按键调整**，默认使用 R3 呼出或关闭快捷菜单，L2 切换地牢地图，R2 切换乐谱菜单。
 4. **新增收集进度 HUD**，实时显示黄金骷髅与心之碎片的收集进度。
-
-## What's new in V1.1 / V1.1 更新内容
-
-### English
-
-- **Center Scroll** — Items on the active axis now move together. Holding a direction uses elapsed render time to reduce uneven motion when game ticks vary in length.
-- **Center zoom** — Icons ease into and out of the center size while keeping the configured gap between neighbors.
-- **Item badges** — Button prompts, ammo counts and equipped markers move and scale with the icon. Classic Cross retains its existing badge sizes.
-- **Wraparound** — Long scrolls in either direction keep each icon’s animation history across repeated laps.
-
-### 简体中文
-
-- **连续滚动** — 横排或竖排滚动时，整排道具共用同一个进度。长按方向键或持续推动摇杆时，根据渲染帧间隔修正位置，减轻游戏逻辑帧间隔波动引起的忽快忽慢。
-- **中心缩放** — 道具进入选中位置时逐渐放大，离开后平滑缩小，相邻道具保持设定的间距。
-- **角标缩放** — 绑定按键、剩余数量和装备标记随道具同步移动和缩放。经典十字模式保留原有角标尺寸。
-- **循环滚动** — 修复连续滚动多圈后，图标可能丢失上一帧位置记录而产生跳动的问题。
-
-[Full V1.1 notes / V1.1 完整说明](RELEASE_V1.1.md)
-
-## What's new in V1.0 / V1.0 更新内容
-
-### English
-
-- **Minigame timer fix** — The countdown pauses while QuickMenu is open during a minigame.
-- **Horse stamina HUD fix** — The stamina gauge is hidden while QuickMenu is open on horseback, preventing visual interference.
-- **Axis memory (Scroll mode)** — Horizontal and vertical selections are remembered independently. With the horizontal row active, ↑ recalls the upper-right vertical item and ↓ advances to the next vertical item. With the vertical row active, ← recalls the lower-left horizontal item and → advances to the next horizontal item. Classic Cross controls remain unchanged.
-- **Floating item** — The icon settles at 80% of normal candidate size. A 64-segment circular outline retains its pointer toward the center. Expansion and retraction follow the item-switch animation, and the bubble continues its two-second floating cycle during scrolling.
-- **Animation** — Refined item scrolling, selection-frame movement and scaling, and floating-item transitions across frame rates. Continuous scrolling and rapid reversals transition more smoothly while the original timing and input-repeat interval remain unchanged.
-- **Equipment** — Fixed unequipping with **Equipment Toggle** enabled. Press **A** again on equipped gear. Shields unequip, tunics and boots return to Kokiri gear, and sword removal follows **Sword Toggle Options** and age restrictions.
-- **Dungeon maps** — Restored the native current-room color pulse in affected areas of the Fire and Water Temples, including multi-floor rooms.
-- **Button prompts** — Fixed the green weapon and blue equipment-confirmation labels retaining gameplay prompts when QuickMenu opens.
-
-### 简体中文
-
-- **小游戏计时修复** — 小游戏中打开快捷菜单时，倒计时会暂停。
-- **马匹体力 HUD 修复** — 骑马时打开快捷菜单会隐藏马匹体力槽，避免与菜单发生视觉错乱。
-- **双轴道具记忆（滚动模式）** — 横竖道具行独立记忆。操作横排时，↑ 召回右上的竖排道具，↓ 切换至竖排下一件。操作竖排时，← 召回左下的横排道具，→ 切换至横排下一件。经典十字模式操作保持不变。
-- **圆框候选道具** — 图标停稳后为普通候选图标的 80%。圆框采用 64 段轮廓，保留指向中心的尖角。展开与缩回同步道具切换动画，滚动时持续以 2 秒为周期浮动。
-- **动画优化** — 优化不同帧率下的道具滚动、选择框移动与缩放及圆框过渡，改善连续滚动和快速反向时的衔接，保持原有滚动时长和按键重复间隔。
-- **装备卸载** — 开启 **Equipment Toggle** 后，再次按 **A** 可卸载已装备物品。盾牌可卸下，衣服和靴子恢复为默认绿衣或普通靴子。卸剑遵循 **Sword Toggle Options** 及年龄限制。
-- **地牢地图闪烁** — 修复火之神殿和水之神殿部分区域（含跨层房间）的当前房间变色闪烁。
-- **绿键与蓝键提示修复** — 修复呼出快捷菜单后，绿色武器键与蓝色装备确认键的功能文字提示未更新的问题。
-
-[Full V1.0 changelog / 完整更新说明](RELEASE_V1.0.md)
 
 ## Build & feedback / 编译与反馈
 
