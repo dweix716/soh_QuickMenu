@@ -44,7 +44,7 @@ jobs:
           }
           verify 18235683304 soh_QuickMenu_V1.8_CN_Windows_x64 3cd4ae41935893b70aa0510b969bde4c9c7d9bf1cc5bbc03aad25e79b3d71287 CN soh_QuickMenu_V1.8.exe
           verify 18237981262 soh_QuickMenu_V1.8_EN_9.3.2_Windows_x64 87cde7f6bc0f337dbf7dc595e12dec7be938cf8f41fdccd8ee33178b6fba040f EN soh_QuickMenu_V1.8_EN_9.3.2.exe
-          gh release create v1.8 "${packages[@]}" --target "$SOURCE" --title "QuickMenu V1.8" --notes-file RELEASE_V1.8.md --latest
+          gh release create v1.8 "${packages[@]}" --target "$SOURCE" --title "QuickMenu V1.8" --notes-file docs/RELEASE_V1.8.md --latest
           gh release view v1.8 --json isDraft,isPrerelease,assets,tagName > release.json
           python3 - "${packages[@]}" <<'PY'
           import json,sys,os

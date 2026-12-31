@@ -43,4 +43,4 @@ jobs:
           }
           verify 17906545651 soh_QuickMenu_V1.1_CN_Windows_x64 5c9c5b7a598b1c9399a6d64391b850e79f466eb9602f07837030b1be53a5a7e2 CN soh_QuickMenu_V1.1.exe
           verify 17905749631 soh_QuickMenu_V1.1_EN_9.3.2_Windows_x64 51b96e6cae0d6ed78b13c1bfcc8896ca1163e53e220c26d4b58a4f5117aa09f1 EN soh_QuickMenu_V1.1_EN_9.3.2.exe
-          gh release create v1.1 "${packages[@]}" --target "$SOURCE" --title "QuickMenu V1.1" --notes-file RELEASE_V1.1.md --latest
+          gh release create v1.1 "${packages[@]}" --target "$SOURCE" --title "QuickMenu V1.1" --notes-file docs/RELEASE_V1.1.md --latest

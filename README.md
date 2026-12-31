@@ -15,7 +15,7 @@ An in-game quick menu for Ocarina of Time on PC. Quickly select items and equipm
 | English | [Dewey Charlie 9.3.2](https://github.com/HarbourMasters/Shipwright/releases/tag/9.3.2) | [Download EN](https://github.com/dweix716/soh_QuickMenu/releases/download/v1.8/soh_QuickMenu_V1.8_EN_9.3.2_Windows_x64.zip) |
 | 简体中文 | [Shipwright-CN 9.2.3-cn-rc2](https://github.com/wonderfulnx/Shipwright-CN/releases/tag/9.2.3-cn-rc2) | [下载中文版](https://github.com/dweix716/soh_QuickMenu/releases/download/v1.8/soh_QuickMenu_V1.8_CN_Windows_x64.zip) |
 
-[V1.8 Release / 正式发布](https://github.com/dweix716/soh_QuickMenu/releases/tag/v1.8) · [Full changelog / 完整更新说明](RELEASE_V1.8.md) · [All releases / 历史版本](https://github.com/dweix716/soh_QuickMenu/releases)
+[V1.8 Release / 正式发布](https://github.com/dweix716/soh_QuickMenu/releases/tag/v1.8) · [Full changelog / 完整更新说明](docs/RELEASE_V1.8.md) · [All releases / 历史版本](https://github.com/dweix716/soh_QuickMenu/releases)
 
 ## Screenshots / 实机截图
 
