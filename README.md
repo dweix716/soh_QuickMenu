@@ -2,33 +2,22 @@
 
 [English](#english) | [简体中文](#简体中文)
 
-[![Source v1.8](https://img.shields.io/badge/source-v1.8-16845b)](#controls--操作) [![Release v1.1](https://img.shields.io/badge/release-v1.1-blue)](https://github.com/dweix716/soh_QuickMenu/releases/tag/v1.1) ![Platform](https://img.shields.io/badge/platform-Windows%20x64-blue)
+[![Source v1.8](https://img.shields.io/badge/source-v1.8-16845b)](#controls--操作) [![Release v1.8](https://img.shields.io/badge/release-v1.8-blue)](https://github.com/dweix716/soh_QuickMenu/releases/tag/v1.8) ![Platform](https://img.shields.io/badge/platform-Windows%20x64-blue)
 
 An in-game quick menu for Ocarina of Time on PC. Quickly select items and equipment, assign shortcuts and browse dungeon maps.
 
 《塞尔达传说：时之笛》PC 版快捷菜单 MOD，支持快速切换道具及装备、绑定快捷键和查看地牢地图。
 
-**[V1.1 release notes / V1.1 更新说明](RELEASE_V1.1.md)** · [Build feature/v1.8 / 编译 feature/v1.8](https://github.com/dweix716/soh_QuickMenu/actions)
+**[V1.8 release notes / V1.8 更新说明](RELEASE_V1.8.md)**
 
-## V1.8 development branch / V1.8 开发分支
-
-Select **feature/v1.8** in Run workflow for the [CN build](https://github.com/dweix716/soh_QuickMenu/actions/workflows/build.yml) or [EN build](https://github.com/dweix716/soh_QuickMenu/actions/workflows/build-en.yml). The downloads below are the previous stable release.
-
-在对应的中文或英文编译工作流中选择 **feature/v1.8**。下方下载链接为上一版正式版。测试存储前请备份存档。
-
-- **Pages / 页面** — Items open first. L2 toggles the dungeon map, R2 toggles songs, with background pages shown behind the active page and a 180 ms zoom and fade. The map is available only in eligible dungeons. / 默认道具页，地牢地图和乐谱在后方虚化，L2 与 R2 分别切换地图和乐谱，各自再次按下返回道具页，切换使用 180 ms 缩放渐变。地图仅在符合条件的地牢出现。
-- **Songs / 乐谱** — Select a learned song to see the button sequence. Play follows the native playback staff and locks menu input until playback ends. / 选中已学曲目后横向显示按键。播放时跟随游戏音频进度逐个显示，结束后回到选曲。
-- **Save / 存储** — B opens a frameless confirmation prompt. No or Return cancels back to the previous page. Only confirming Yes calls the game’s save routine. Disable this option to restore B to Return. / 绿键呼出无边框、无标题、无底部提示的保存确认界面。“否”或返回回到之前的页面，只有确认“是”才写入存档。关闭该功能后 B 恢复返回。
-- **HUD** — Skulltulas and the total number of heart pieces use fixed positions beside rupees. The heart shows progress toward the next group of four. / 卢比右侧固定显示黄金骷髅和心之碎片累计数，心形图标显示当前组进度。可在设置关闭。
-
-## V1.1 Windows downloads / V1.1 Windows 下载
+## V1.8 Windows downloads / V1.8 Windows 下载
 
 | Edition / 版本 | Required game / 对应游戏版本 | Windows x64 |
 | --- | --- | --- |
-| English | [Dewey Charlie 9.3.2](https://github.com/HarbourMasters/Shipwright/releases/tag/9.3.2) | [Download EN](https://github.com/dweix716/soh_QuickMenu/releases/download/v1.1/soh_QuickMenu_V1.1_EN_9.3.2_Windows_x64.zip) |
-| 简体中文 | [Shipwright-CN 9.2.3-cn-rc2](https://github.com/wonderfulnx/Shipwright-CN/releases/tag/9.2.3-cn-rc2) | [下载中文版](https://github.com/dweix716/soh_QuickMenu/releases/download/v1.1/soh_QuickMenu_V1.1_CN_Windows_x64.zip) |
+| English | [Dewey Charlie 9.3.2](https://github.com/HarbourMasters/Shipwright/releases/tag/9.3.2) | [Download EN](https://github.com/dweix716/soh_QuickMenu/releases/download/v1.8/soh_QuickMenu_V1.8_EN_9.3.2_Windows_x64.zip) |
+| 简体中文 | [Shipwright-CN 9.2.3-cn-rc2](https://github.com/wonderfulnx/Shipwright-CN/releases/tag/9.2.3-cn-rc2) | [下载中文版](https://github.com/dweix716/soh_QuickMenu/releases/download/v1.8/soh_QuickMenu_V1.8_CN_Windows_x64.zip) |
 
-[V1.1 Release / 正式发布](https://github.com/dweix716/soh_QuickMenu/releases/tag/v1.1) · [Full changelog / 完整更新说明](RELEASE_V1.1.md) · [All releases / 历史版本](https://github.com/dweix716/soh_QuickMenu/releases)
+[V1.8 Release / 正式发布](https://github.com/dweix716/soh_QuickMenu/releases/tag/v1.8) · [Full changelog / 完整更新说明](RELEASE_V1.8.md) · [All releases / 历史版本](https://github.com/dweix716/soh_QuickMenu/releases)
 
 ## Screenshots / 实机截图
 
@@ -72,12 +61,26 @@ Select **feature/v1.8** in Run workflow for the [CN build](https://github.com/dw
 | R3 | Open or close QuickMenu / 打开或关闭快捷菜单 |
 | L2 | Toggle dungeon map / 切换地牢地图 |
 | R2 | Toggle songs / 切换乐谱 |
-| Stick / 摇杆 | Navigate / 选择道具、楼层、曲目或存储选项 |
-| B | Save prompt or cancel / 存储菜单或取消 |
-| A | Confirm, return from map or play / 确认、地图返回或播放 |
+| Stick / 摇杆 | Navigate / 选择道具、楼层、曲目 |
+| B | Return / 返回 |
+| A | Confirm an item or play a song / 确认道具或播放曲目 |
 
 - QuickMenu settings / 功能设置 — **Enhancements → Items → QuickMenu**
 - Controller bindings / 按键设置 — **Settings → Controls → Configure Controller → QuickMenu**
+
+## What's new in V1.8 / V1.8 更新内容
+
+1. **Sheet music** — View the button sequences for all 12 ocarina songs and play back any song you’ve learned.
+2. **Three menu pages** — QuickMenu opens on the Items page. The Dungeon Map and Sheet Music pages are available alongside it.
+3. **Updated controls** — By default, R3 opens or closes QuickMenu, L2 toggles the dungeon map, and R2 toggles sheet music.
+4. **Collection progress on the HUD** — Track Gold Skulltula Tokens and Pieces of Heart as you collect them.
+
+### 中文更新说明
+
+1. **新增乐谱菜单**，支持全部 12 首陶笛曲目的乐谱查看与播放。
+2. **三页面切换系统**，快捷菜单调整为以道具菜单为主、地牢地图与乐谱菜单为辅的三页面模式。
+3. **操作按键调整**，默认使用 R3 呼出或关闭快捷菜单，L2 切换地牢地图，R2 切换乐谱菜单。
+4. **新增收集进度 HUD**，实时显示黄金骷髅与心之碎片的收集进度。
 
 ## What's new in V1.1 / V1.1 更新内容
 
