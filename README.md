@@ -19,9 +19,13 @@ An in-game quick menu for Ocarina of Time on PC. Quickly select items and equipm
 
 ## Screenshots / 实机截图
 
-<a href="https://github.com/user-attachments/assets/71aa61bd-2681-471d-b1d2-7d589bdd9d11"><img src="https://github.com/user-attachments/assets/71aa61bd-2681-471d-b1d2-7d589bdd9d11" width="49%" alt="QuickMenu screenshot 1" /></a>
-<a href="https://github.com/user-attachments/assets/4f7fa5f0-48f8-4894-b64f-a065022b5461"><img src="https://github.com/user-attachments/assets/4f7fa5f0-48f8-4894-b64f-a065022b5461" width="49%" alt="QuickMenu screenshot 2" /></a>
-<a href="https://github.com/user-attachments/assets/28342d67-7b11-4eeb-9349-946ae3c8bbf2"><img src="https://github.com/user-attachments/assets/28342d67-7b11-4eeb-9349-946ae3c8bbf2" width="49%" alt="QuickMenu screenshot 3" /></a>
+<a href="docs/screenshots/v1.8-1-controls.webp"><img src="docs/screenshots/v1.8-1-controls.webp" width="49%" alt="Controller bindings / 手柄按键绑定" /></a>
+<a href="docs/screenshots/v1.8-2-settings.webp"><img src="docs/screenshots/v1.8-2-settings.webp" width="49%" alt="QuickMenu settings / 快捷菜单设置" /></a>
+
+<a href="docs/screenshots/v1.8-3-items.webp"><img src="docs/screenshots/v1.8-3-items.webp" width="49%" alt="Items and collection HUD / 道具菜单与收集进度" /></a>
+<a href="docs/screenshots/v1.8-4-map.webp"><img src="docs/screenshots/v1.8-4-map.webp" width="49%" alt="Spirit Temple map / 魂之神殿地图" /></a>
+
+<a href="docs/screenshots/v1.8-5-music.webp"><img src="docs/screenshots/v1.8-5-music.webp" width="100%" alt="Sheet music / 乐谱菜单" /></a>
 
 ## English
 
