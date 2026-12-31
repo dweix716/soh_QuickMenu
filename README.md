@@ -19,13 +19,13 @@ An in-game quick menu for Ocarina of Time on PC. Quickly select items and equipm
 
 ## Screenshots / 实机截图
 
+<a href="docs/screenshots/v1.8-3-items.webp"><img src="docs/screenshots/v1.8-3-items.webp" width="100%" alt="Items and collection HUD / 道具菜单与收集进度" /></a>
+
+<a href="docs/screenshots/v1.8-4-map.webp"><img src="docs/screenshots/v1.8-4-map.webp" width="49%" alt="Spirit Temple map / 魂之神殿地图" /></a>
+<a href="docs/screenshots/v1.8-5-music.webp"><img src="docs/screenshots/v1.8-5-music.webp" width="49%" alt="Sheet music / 乐谱菜单" /></a>
+
 <a href="docs/screenshots/v1.8-1-controls.webp"><img src="docs/screenshots/v1.8-1-controls.webp" width="49%" alt="Controller bindings / 手柄按键绑定" /></a>
 <a href="docs/screenshots/v1.8-2-settings.webp"><img src="docs/screenshots/v1.8-2-settings.webp" width="49%" alt="QuickMenu settings / 快捷菜单设置" /></a>
-
-<a href="docs/screenshots/v1.8-3-items.webp"><img src="docs/screenshots/v1.8-3-items.webp" width="49%" alt="Items and collection HUD / 道具菜单与收集进度" /></a>
-<a href="docs/screenshots/v1.8-4-map.webp"><img src="docs/screenshots/v1.8-4-map.webp" width="49%" alt="Spirit Temple map / 魂之神殿地图" /></a>
-
-<a href="docs/screenshots/v1.8-5-music.webp"><img src="docs/screenshots/v1.8-5-music.webp" width="100%" alt="Sheet music / 乐谱菜单" /></a>
 
 ## English
 
